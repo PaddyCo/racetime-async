@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { history, toCommandError } from "./api";
+  import { exportDatabase, history, toCommandError } from "./api";
   import type { CommandError } from "./bindings/CommandError";
   import type { HistoryEntry } from "./bindings/HistoryEntry";
   import ErrorNotice from "./ErrorNotice.svelte";
@@ -19,9 +19,24 @@
     }
   }
   load();
+
+  let backup = $state("");
+
+  async function saveBackup() {
+    backup = "";
+    try {
+      if (await exportDatabase()) backup = "Backup saved.";
+    } catch (e) {
+      backup = `No backup saved: ${toCommandError(e).message}`;
+    }
+  }
 </script>
 
-<h2>History</h2>
+<header>
+  <h2>History</h2>
+  <span class="muted" role="status">{backup}</span>
+  <button onclick={saveBackup}>Save a backup…</button>
+</header>
 {#if error}
   <ErrorNotice {error} retry={load} />
 {:else if entries?.length === 0}
@@ -67,6 +82,16 @@
 {/if}
 
 <style>
+  header {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+  }
+
+  [role="status"] {
+    margin-left: auto;
+  }
+
   ul {
     display: grid;
     grid-template-columns: minmax(0, 1fr);

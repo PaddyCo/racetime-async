@@ -1,6 +1,6 @@
 //! SQLite persistence: migrations and repositories.
 
-use std::{collections::HashSet, path::Path, sync::LazyLock};
+use std::{collections::HashSet, fs, io, path::Path, sync::LazyLock};
 
 use racetime_async_core::{Completed, Outcome, Phase, SavedSession, Session, YourResult};
 use rusqlite::{Connection, OptionalExtension, Row, params};
@@ -10,8 +10,22 @@ use rusqlite_migration::{M, Migrations};
 pub enum Error {
     #[error("the database failed: {0}")]
     Sqlite(#[from] rusqlite::Error),
+    #[error("the file could not be written: {0}")]
+    File(#[from] io::Error),
+    #[error("the database was made by a newer version of this app")]
+    Newer,
     #[error("the database could not be upgraded: {0}")]
-    Migration(#[from] rusqlite_migration::Error),
+    Migration(rusqlite_migration::Error),
+}
+
+impl From<rusqlite_migration::Error> for Error {
+    fn from(error: rusqlite_migration::Error) -> Self {
+        use rusqlite_migration::{Error::MigrationDefinition, MigrationDefinitionError};
+        match error {
+            MigrationDefinition(MigrationDefinitionError::DatabaseTooFarAhead) => Self::Newer,
+            error => Self::Migration(error),
+        }
+    }
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -71,6 +85,23 @@ impl Store {
         db.pragma_update(None, "foreign_keys", true)?;
         MIGRATIONS.to_latest(&mut db)?;
         Ok(Self { db })
+    }
+
+    /// Write a copy of the whole database, replacing any file at `path`.
+    pub fn export(&self, path: &Path) -> Result<()> {
+        // SQLite refuses to write to an existing file. Writing next to it
+        // first also keeps the old backup if something goes wrong.
+        let mut partial = path.as_os_str().to_owned();
+        partial.push(".partial");
+        let partial = Path::new(&partial);
+        match fs::remove_file(partial) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error.into()),
+            _ => {}
+        }
+        self.db
+            .execute("VACUUM INTO ?1", [partial.to_string_lossy()])?;
+        fs::rename(partial, path)?;
+        Ok(())
     }
 
     pub fn cached_response(&self, key: &str) -> Result<Option<CachedResponse>> {
@@ -313,6 +344,30 @@ mod tests {
         assert_eq!(store.race("ootr/a").unwrap(), Some(race));
         assert_eq!(store.race("ootr/c").unwrap(), None);
         store
+    }
+
+    #[test]
+    fn exports_replace_older_ones() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("it's a backup.sqlite");
+        let store = Store::open_in_memory().unwrap();
+        store.export(&path).unwrap();
+        store.star_category("ootr", true).unwrap();
+        store.export(&path).unwrap();
+
+        let copy = Store::open(&path).unwrap();
+        assert!(copy.starred_categories().unwrap().contains("ootr"));
+        assert!(store.export(&dir.path().join("missing/x.sqlite")).is_err());
+    }
+
+    #[test]
+    fn refuses_a_database_from_a_newer_version() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("test.sqlite");
+        let store = Store::open(&path).unwrap();
+        store.db.pragma_update(None, "user_version", 999).unwrap();
+        drop(store);
+        assert!(matches!(Store::open(&path), Err(Error::Newer)));
     }
 
     #[test]

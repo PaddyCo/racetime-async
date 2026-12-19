@@ -36,3 +36,9 @@ npm run dev
 | `npm run build` | Build a release package |
 
 Development builds use `RACETIME_ASYNC_URL` instead of racetime.gg when it is set, so you can try things against a local stand-in.
+
+## Your data
+
+Everything is in one file: `~/.local/share/io.github.paddyco.racetime-async/racetime-async.sqlite`. “Save a backup…” on the History page writes a copy. To restore one, close the app and put the copy in place of that file, removing any `-wal` and `-shm` files next to it.
+
+Your score is an estimate, see [docs/score.md](docs/score.md).

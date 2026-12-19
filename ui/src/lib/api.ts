@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { AppInfo } from "./bindings/AppInfo";
 import type { Category } from "./bindings/Category";
+import type { ChatMessage } from "./bindings/ChatMessage";
 import type { CommandError } from "./bindings/CommandError";
 import type { HistoryEntry } from "./bindings/HistoryEntry";
 import type { RaceQuery } from "./bindings/RaceQuery";
@@ -40,6 +41,12 @@ export const statistics = () => invoke<Statistics>("statistics");
 export const saveNotes = (name: string, notes: string) =>
   invoke<void>("save_notes", { name, notes });
 export const deleteResult = (name: string) => invoke<void>("delete_result", { name });
+
+/** The chat so far, without the first `skip` messages. */
+export const raceChat = (name: string, skip: number) =>
+  invoke<ChatMessage[]>("race_chat", { name, skip });
+/** Resolves to false if the user cancels. */
+export const exportDatabase = () => invoke<boolean>("export_database");
 
 /** Commands reject with a CommandError, but Tauri itself can reject with a string. */
 export function toCommandError(error: unknown): CommandError {

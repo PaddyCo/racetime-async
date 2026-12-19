@@ -31,6 +31,8 @@ pub struct LoadedRace {
     countdown_ms: i64,
     has_log: bool,
     pub(crate) field: Field,
+    /// Oldest first.
+    chat: Vec<ChatMessage>,
 }
 
 /// What you may know before the race starts.
@@ -75,6 +77,16 @@ impl From<racetime_async_core::Profile> for Profile {
 pub struct RoomEntrant {
     pub profile: Profile,
     pub score: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ChatMessage {
+    /// Race time; negative for messages from before the start.
+    pub at_ms: i64,
+    pub author: String,
+    pub text: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
@@ -241,6 +253,24 @@ impl Service {
         Ok(Some(state))
     }
 
+    /// The chat so far, without the first `skip` messages.
+    pub fn race_chat(&self, name: &str, skip: usize) -> Result<Vec<ChatMessage>> {
+        let now = self.now();
+        let Some(session) = self.settled_session(name, now)? else {
+            return Ok(Vec::new());
+        };
+        let until = match session.phase() {
+            Phase::Complete(_) => i64::MAX,
+            phase => visible_until(&session, phase, now),
+        };
+        let race = self.loaded(name)?;
+        let visible = race
+            .chat
+            .iter()
+            .take_while(|message| message.at_ms <= until);
+        Ok(visible.skip(skip).cloned().collect())
+    }
+
     pub fn start_race(&self, name: &str) -> Result<RaceState> {
         self.begin(name, |race, now| Ok(Session::start(now, race.countdown_ms)))
     }
@@ -343,6 +373,15 @@ impl Service {
     }
 }
 
+/// The race time up to which you may know things while not done.
+fn visible_until(session: &Session, phase: Phase, now: i64) -> i64 {
+    match phase {
+        // Until it is final, a mistyped time must not reveal anything.
+        Phase::Pending(_) if session.is_entered() => -1,
+        _ => session.elapsed(now),
+    }
+}
+
 fn state(race: &LoadedRace, session: &Session, now: i64) -> RaceState {
     let elapsed = session.elapsed(now);
     let (phase, your_result) = match session.phase() {
@@ -358,12 +397,13 @@ fn state(race: &LoadedRace, session: &Session, now: i64) -> RaceState {
             race.field.final_standings(&completed),
             race.field.final_events(&completed),
         ),
-        // Until it is final, a mistyped time must not reveal anything.
-        Phase::Pending(_) if session.is_entered() => (race.field.standings_at(-1), Vec::new()),
-        _ => (
-            race.field.standings_at(elapsed),
-            race.field.events_until(elapsed),
-        ),
+        phase => {
+            let until = visible_until(session, phase, now);
+            (
+                race.field.standings_at(until),
+                race.field.events_until(until),
+            )
+        }
     };
     RaceState {
         phase,
@@ -394,7 +434,8 @@ impl LoadedRace {
             .filter(|_| race.status == RaceStatus::Finished)
             .ok_or_else(|| CommandError::new("this race is not finished"))?
             .timestamp_millis();
-        let field = field(&race, started_at, record.log.as_deref().unwrap_or_default());
+        let (field, chat) =
+            read_results(&race, started_at, record.log.as_deref().unwrap_or_default());
         Ok(Self {
             name: race.name,
             category: race.category.name,
@@ -408,6 +449,7 @@ impl LoadedRace {
                 .unwrap_or(DEFAULT_COUNTDOWN_MS),
             has_log: record.log.is_some(),
             field,
+            chat,
         })
     }
 
@@ -433,7 +475,7 @@ impl LoadedRace {
 }
 
 /// Results come from the JSON; the log only adds when people dropped out.
-fn field(race: &RaceDetail, started_at: i64, log: &str) -> Field {
+fn read_results(race: &RaceDetail, started_at: i64, log: &str) -> (Field, Vec<ChatMessage>) {
     let known: Vec<_> = race.entrants.iter().filter(|e| e.user.is_some()).collect();
     let names: Vec<_> = known
         .iter()
@@ -478,7 +520,21 @@ fn field(race: &RaceDetail, started_at: i64, log: &str) -> Field {
             result,
         })
     });
-    Field::new(entrants.collect())
+    let field = Field::new(entrants.collect());
+
+    let mut chat: Vec<_> = log
+        .iter()
+        .filter_map(|event| match &event.kind {
+            LogEventKind::Chat { author, text } => Some(ChatMessage {
+                at_ms: event.at.timestamp_millis() - started_at,
+                author: author.clone(),
+                text: text.clone(),
+            }),
+            _ => None,
+        })
+        .collect();
+    chat.sort_by_key(|message| message.at_ms);
+    (field, chat)
 }
 
 #[cfg(test)]
@@ -637,6 +693,38 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn chat_appears_when_it_was_sent() {
+        let harness = opened().await;
+        let chat = |skip| harness.service.race_chat(RACE, skip).unwrap();
+        assert!(chat(0).is_empty(), "not started");
+
+        harness.service.start_race(RACE).unwrap();
+        let early = chat(0);
+        assert_eq!(early[0].text, "glgl");
+        assert!(early.iter().all(|message| message.at_ms <= -COUNTDOWN));
+
+        harness.advance(COUNTDOWN);
+        let before = chat(0).len();
+        // Brook's message at 02:30:00, 25:57.839 into the race.
+        let sent = 1_557_839;
+        harness.advance(sent - 1);
+        assert!(chat(before).is_empty());
+        harness.advance(1);
+        assert_eq!(chat(before).len(), 1);
+        assert_eq!(chat(before)[0].author, "Brook#0002");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn chat_stays_hidden_while_an_entered_time_can_be_undone() {
+        let harness = opened().await;
+        harness.service.enter_time(RACE, BROOK).unwrap();
+        let chat = || harness.service.race_chat(RACE, 0).unwrap();
+        assert!(chat().iter().all(|message| message.at_ms < 0));
+        harness.advance(UNDO_WINDOW_MS);
+        assert!(chat().iter().any(|message| message.at_ms > 0));
     }
 
     #[tokio::test(start_paused = true)]

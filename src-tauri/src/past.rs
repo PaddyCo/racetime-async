@@ -1,7 +1,7 @@
 //! Your finished races: history and statistics. Everything is calculated from
 //! the stored races when asked for, so it can never go out of date.
 
-use std::collections::HashMap;
+use std::{collections::HashMap, path::Path};
 
 use racetime_async_core::{Outcome, PastRace, Rating, YourResult, rivals};
 use serde::Serialize;
@@ -195,6 +195,10 @@ impl Service {
             .iter()
             .find(|past| past.race.name == name)
             .and_then(|past| past.score))
+    }
+
+    pub fn export(&self, path: &Path) -> Result<()> {
+        Ok(self.store().export(path)?)
     }
 
     pub fn save_notes(&self, name: &str, notes: &str) -> Result<()> {

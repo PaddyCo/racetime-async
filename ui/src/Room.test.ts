@@ -2,13 +2,17 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import { afterEach, expect, test, vi } from "vitest";
 import App from "./App.svelte";
+import type { ChatMessage } from "./lib/bindings/ChatMessage";
 import type { Profile } from "./lib/bindings/Profile";
 import type { RaceState } from "./lib/bindings/RaceState";
 import type { RoomView } from "./lib/bindings/RoomView";
 import type { Standing } from "./lib/bindings/Standing";
 import Room from "./lib/Room.svelte";
 
-afterEach(clearMocks);
+afterEach(() => {
+  clearMocks();
+  localStorage.clear();
+});
 
 const profile = (name: string): Profile => ({
   name,
@@ -72,7 +76,7 @@ const complete: RaceState = {
 
 /** A backend holding one race whose state the test changes. */
 function backend(initial: RaceState | null) {
-  const fake = { state: initial, calls: [] as string[] };
+  const fake = { state: initial, calls: [] as string[], chat: [] as ChatMessage[] };
   mockIPC((command, payload) => {
     fake.calls.push(command);
     switch (command) {
@@ -97,6 +101,8 @@ function backend(initial: RaceState | null) {
           entered: true,
           yourTimeMs: (payload as { ms: number }).ms,
         });
+      case "race_chat":
+        return fake.chat.slice((payload as { skip: number }).skip);
       case "save_notes":
         fake.calls.push((payload as { notes: string }).notes);
         return;
@@ -112,7 +118,7 @@ function backend(initial: RaceState | null) {
       case "list_categories":
         return [];
       case "app_info":
-        return { version: "1", userAgent: "" };
+        return { version: "1", userAgent: "", startupError: null };
     }
     throw new Error(`unexpected command ${command}`);
   });
@@ -217,4 +223,45 @@ test("a result can be annotated, and deleted after confirming", async () => {
   await click("Yes, delete it");
   await waitFor(() => expect(onleave).toHaveBeenCalledOnce());
   expect(ondone).toHaveBeenLastCalledWith(room.name, false);
+});
+
+test("chat is off until asked for, then follows along", async () => {
+  const fake = backend(running);
+  fake.chat = [{ atMs: -60_000, author: "Ada#0001", text: "glhf" }];
+  mount();
+  const toggle = await screen.findByLabelText("Show race chat");
+  expect(toggle).not.toBeChecked();
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  expect(fake.calls).not.toContain("race_chat");
+
+  await fireEvent.click(toggle);
+  expect(await screen.findByText("glhf")).toBeInTheDocument();
+  expect(screen.getByText("before the start")).toBeInTheDocument();
+  fake.chat = [...fake.chat, { atMs: 61_000, author: "Brook#0002", text: "oops" }];
+  expect(await screen.findByText("oops", {}, { timeout: 2000 })).toBeInTheDocument();
+  expect(screen.getAllByText("glhf")).toHaveLength(1);
+});
+
+test("keys control the race, but not while typing", async () => {
+  const fake = backend(running);
+  mount();
+  await screen.findByRole("button", { name: "Finish" });
+  await fireEvent.keyDown(window, { key: "f", ctrlKey: true });
+  expect(fake.calls).not.toContain("finish_race");
+
+  await fireEvent.keyDown(window, { key: "p" });
+  await fireEvent.keyDown(await screen.findByRole("button", { name: "Continue" }), { key: "p" });
+  await screen.findByText("Continues in 3…");
+  fake.state = running;
+  await screen.findByRole("button", { name: "Finish" });
+  await fireEvent.keyDown(window, { key: "F" });
+  await screen.findByText("Results in 5…");
+  await fireEvent.keyDown(window, { key: "u" });
+  expect(await screen.findByRole("button", { name: "Finish" })).toBeInTheDocument();
+
+  fake.state = { ...complete };
+  const notes = await screen.findByLabelText("Notes");
+  const before = fake.calls.length;
+  await fireEvent.keyDown(notes, { key: "f" });
+  expect(fake.calls.length).toBe(before);
 });

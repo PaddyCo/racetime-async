@@ -9,12 +9,13 @@ mod service;
 #[cfg(test)]
 mod testing;
 
-use std::fs;
+use std::{error::Error, fs};
 
+use commands::StartupError;
 use racetime_async_store::Store;
 use racetime_client::Client;
 use service::Service;
-use tauri::{Builder, Manager, Runtime};
+use tauri::{AppHandle, Builder, Manager, Runtime};
 
 fn configure<R: Runtime>(builder: Builder<R>) -> Builder<R> {
     builder.invoke_handler(tauri::generate_handler![
@@ -41,23 +42,37 @@ fn configure<R: Runtime>(builder: Builder<R>) -> Builder<R> {
         commands::statistics,
         commands::save_notes,
         commands::delete_result,
+        commands::race_chat,
+        commands::export_database,
     ])
 }
 
 /// Start the desktop application and block until it exits.
 pub fn run() {
     configure(tauri::Builder::default())
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
-            let dir = app.path().app_data_dir()?;
-            fs::create_dir_all(&dir)?;
-            let store = Store::open(&dir.join("racetime-async.sqlite"))?;
-            let clock = || chrono::Utc::now().timestamp_millis();
-            app.manage(Service::new(client(), store, clock));
+            // The window explains what went wrong, see `StartupError`.
+            match open_store(app.handle()) {
+                Ok(store) => {
+                    let clock = || chrono::Utc::now().timestamp_millis();
+                    app.manage(Service::new(client(), store, clock));
+                }
+                Err(error) => {
+                    app.manage(StartupError(error.to_string()));
+                }
+            }
             Ok(())
         })
         .run(tauri::generate_context!())
         .expect("failed to start the application");
+}
+
+fn open_store<R: Runtime>(app: &AppHandle<R>) -> Result<Store, Box<dyn Error>> {
+    let dir = app.path().app_data_dir()?;
+    fs::create_dir_all(&dir)?;
+    Ok(Store::open(&dir.join("racetime-async.sqlite"))?)
 }
 
 /// Development builds can be pointed at a local stand-in for racetime.gg.

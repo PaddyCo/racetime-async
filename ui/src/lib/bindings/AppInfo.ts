@@ -4,4 +4,8 @@ export type AppInfo = { version: string,
 /**
  * How the app identifies itself to racetime.gg.
  */
-userAgent: string, };
+userAgent: string, 
+/**
+ * Why nothing else works, if the app could not start properly.
+ */
+startupError: string | null, };

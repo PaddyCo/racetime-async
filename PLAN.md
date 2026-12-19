@@ -120,7 +120,7 @@ racetime-app is GPL-3.0, so we implement the published algorithm ourselves and d
 
 ## 4. Milestones
 
-Status: M0 to M5 are done.
+Status: M0 to M6 are done.
 
 ### M0: Foundation
 

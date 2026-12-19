@@ -25,7 +25,7 @@ type Handlers = Record<string, (payload: never) => unknown>;
 function backend(handlers: Handlers) {
   const calls: [string, unknown][] = [];
   const all: Handlers = {
-    app_info: () => ({ version: "1.2.3", userAgent: "test" }),
+    app_info: () => ({ version: "1.2.3", userAgent: "test", startupError: null }),
     list_categories: () => [
       { slug: "ootr", name: "Ocarina of Time Randomizer", shortName: "OoTR", starred: false },
       { slug: "sm64", name: "Super Mario 64", shortName: "SM64", starred: false },
@@ -240,4 +240,31 @@ test("explains empty history and statistics", async () => {
   expect(await screen.findByText(/No races yet/)).toBeInTheDocument();
   await click("Statistics");
   expect(await screen.findByText(/your statistics show up here/)).toBeInTheDocument();
+});
+
+test("explains why the app cannot start", async () => {
+  const calls = backend({
+    app_info: () => ({ version: "1", userAgent: "", startupError: "the disk is full" }),
+  });
+  render(App);
+  expect(await screen.findByRole("alert")).toHaveTextContent("the disk is full");
+  expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  expect(calls("active_race")).toHaveLength(0);
+});
+
+test("saves a backup and reports problems", async () => {
+  const answers = [
+    () => false,
+    () => true,
+    () => Promise.reject({ kind: "other", message: "read-only" }),
+  ];
+  backend({ history: () => [], export_database: () => answers.shift()!() });
+  render(App);
+  await click("History");
+  await click("Save a backup…");
+  expect(screen.getByRole("status").textContent).toBe("");
+  await click("Save a backup…");
+  expect(await screen.findByText("Backup saved.")).toBeInTheDocument();
+  await click("Save a backup…");
+  expect(await screen.findByText("No backup saved: read-only")).toBeInTheDocument();
 });

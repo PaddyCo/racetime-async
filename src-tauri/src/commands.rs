@@ -1,13 +1,14 @@
 use racetime_async_core::Outcome;
 use serde::Serialize;
-use tauri::State;
+use tauri::{AppHandle, Manager, Runtime, State};
+use tauri_plugin_dialog::DialogExt;
 use ts_rs::TS;
 
 use crate::{
-    error::Result,
+    error::{CommandError, Result},
     finder::{self, Category, RaceQuery, RaceResults, Racer},
     past::{HistoryEntry, Statistics},
-    room::{RaceState, RoomView},
+    room::{ChatMessage, RaceState, RoomView},
     service::Service,
 };
 
@@ -18,13 +19,19 @@ pub struct AppInfo {
     pub version: String,
     /// How the app identifies itself to racetime.gg.
     pub user_agent: String,
+    /// Why nothing else works, if the app could not start properly.
+    pub startup_error: Option<String>,
 }
 
+/// Managed instead of a [`Service`] when that could not be created.
+pub struct StartupError(pub String);
+
 #[tauri::command]
-pub fn app_info() -> AppInfo {
+pub fn app_info<R: Runtime>(app: AppHandle<R>) -> AppInfo {
     AppInfo {
         version: env!("CARGO_PKG_VERSION").to_owned(),
         user_agent: racetime_client::USER_AGENT.to_owned(),
+        startup_error: app.try_state::<StartupError>().map(|error| error.0.clone()),
     }
 }
 
@@ -139,6 +146,39 @@ pub fn delete_result(service: State<'_, Service>, name: String) -> Result<()> {
     service.delete_result(&name)
 }
 
+#[tauri::command]
+pub fn race_chat(
+    service: State<'_, Service>,
+    name: String,
+    skip: usize,
+) -> Result<Vec<ChatMessage>> {
+    service.race_chat(&name, skip)
+}
+
+/// Let the user choose where to save a copy of the database. Returns whether
+/// they did.
+#[tauri::command]
+pub async fn export_database<R: Runtime>(
+    app: AppHandle<R>,
+    service: State<'_, Service>,
+) -> Result<bool> {
+    let date = chrono::Local::now().format("%Y-%m-%d");
+    let chosen = app
+        .dialog()
+        .file()
+        .set_file_name(format!("racetime-async-{date}.sqlite"))
+        .add_filter("SQLite database", &["sqlite"])
+        .blocking_save_file();
+    let Some(chosen) = chosen else {
+        return Ok(false);
+    };
+    let path = chosen
+        .into_path()
+        .map_err(|_| CommandError::new("that is not a place on this computer"))?;
+    service.export(&path)?;
+    Ok(true)
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
@@ -179,6 +219,7 @@ mod tests {
             json!({
                 "version": env!("CARGO_PKG_VERSION"),
                 "userAgent": racetime_client::USER_AGENT,
+                "startupError": null,
             })
         );
     }

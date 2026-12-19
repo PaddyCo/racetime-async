@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { activeRace, appInfo } from "./lib/api";
+  import { activeRace, appInfo, toCommandError } from "./lib/api";
   import Finder from "./lib/Finder.svelte";
   import History from "./lib/History.svelte";
   import Room from "./lib/Room.svelte";
@@ -21,18 +21,29 @@
 
   const open = (name: string) => (race = name);
 
-  // After a restart, go straight back to the race you were in.
-  activeRace().then(
-    (active) => (race ??= active ?? undefined),
-    // Finder still works, and starting a race reports the same problem.
-    () => {},
-  );
+  let version = $state("");
+  let startupError = $state("");
+  let ready = $state(false);
+
+  async function start() {
+    try {
+      const info = await appInfo();
+      version = info.version;
+      if (info.startupError) throw info.startupError;
+      // After a restart, go straight back to the race you were in.
+      race = (await activeRace()) ?? undefined;
+      ready = true;
+    } catch (e) {
+      startupError = toCommandError(e).message;
+    }
+  }
+  start();
 </script>
 
 <main>
   <header>
     <h1>Racetime Async</h1>
-    {#if !race}
+    {#if ready && !race}
       <nav>
         {#each tabs as [target, label] (target)}
           <button
@@ -49,7 +60,15 @@
     {/if}
   </header>
 
-  {#if race}
+  {#if startupError}
+    <section role="alert">
+      <h2>Racetime Async could not open your data</h2>
+      <p>Reason: {startupError}.</p>
+      <p>Nothing was deleted. Close the app and try again once this is solved.</p>
+    </section>
+  {:else if !ready}
+    <!-- Only for a moment. -->
+  {:else if race}
     <Room
       name={race}
       onleave={() => (race = undefined)}
@@ -77,7 +96,7 @@
   {/if}
 </main>
 <footer class="muted">
-  {#await appInfo() then { version }}Version {version}{/await}
+  {#if version}Version {version}{/if}
 </footer>
 
 <style>
@@ -120,6 +139,14 @@
 
   h1 {
     font-size: 1.25rem;
+  }
+
+  section {
+    display: grid;
+    gap: 0.75rem;
+    padding: 1.5rem;
+    border: 1px solid var(--bad);
+    border-radius: 8px;
   }
 
   footer {

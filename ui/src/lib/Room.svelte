@@ -16,6 +16,7 @@
   import type { FeedEvent } from "./bindings/FeedEvent";
   import type { RaceState } from "./bindings/RaceState";
   import type { RoomView } from "./bindings/RoomView";
+  import Chat from "./Chat.svelte";
   import ErrorNotice from "./ErrorNotice.svelte";
   import { formatAge, formatChange, formatScore, formatTime, ordinal, parseTime } from "./format";
   import ResultActions from "./ResultActions.svelte";
@@ -98,6 +99,24 @@
     }
   }
 
+  /** Forfeiting is left out on purpose: it should take a deliberate click. */
+  function shortcut(event: KeyboardEvent) {
+    const typing =
+      event.target instanceof Element && event.target.closest("input, textarea, select");
+    if (typing || busy || event.repeat || event.ctrlKey || event.altKey || event.metaKey) return;
+    const actions: Record<string, (name: string) => Promise<RaceState | null>> = {
+      "running f": finishRace,
+      "running p": pauseRace,
+      "resuming p": pauseRace,
+      "paused p": resumeRace,
+      "pending u": undoEnd,
+    };
+    const action = actions[`${race?.phase} ${event.key.toLowerCase()}`];
+    if (!action) return;
+    event.preventDefault();
+    act(action);
+  }
+
   $effect(() => {
     if (!live) return;
     const polling = setInterval(poll, POLL_MS);
@@ -113,6 +132,8 @@
     return event.status === "forfeited" ? "forfeited" : "was disqualified";
   }
 </script>
+
+<svelte:window onkeydown={shortcut} />
 
 {#if !live}
   <div><button onclick={onleave}>Back</button></div>
@@ -149,6 +170,7 @@
       {#if !race}<h3>Race it now</h3>{/if}
       <div
         role="timer"
+        aria-label="Race clock"
         class={{
           countdown: race?.phase === "countdown" || race?.phase === "paused" || resumeLeft > 0,
         }}
@@ -196,6 +218,17 @@
           <span class="muted">({formatChange(race.score)})</span>
         </p>
       {/if}
+      {#if live && race?.phase !== "countdown"}
+        <p class="muted keys">
+          {#if race?.phase === "pending"}
+            <kbd>U</kbd> undo
+          {:else}
+            {#if race?.phase === "running"}<kbd>F</kbd> finish{/if}
+            <kbd>P</kbd>
+            {race?.phase === "paused" ? "continue" : "pause"}
+          {/if}
+        </p>
+      {/if}
       {#if actionError}<p role="alert">{actionError}</p>{/if}
     </section>
     {#if !race}
@@ -240,18 +273,21 @@
       <Leaderboard racers={race ? race.standings : room.entrants} />
     </section>
     {#if race}
-      <section>
-        <h3>Feed</h3>
-        {#if race.events.length === 0}<p class="muted">Nothing has happened yet.</p>{/if}
-        <ol aria-live="polite">
-          {#each race.events as event (event.racer)}
-            <li>
-              <time class="muted">{formatTime(event.atMs)}</time>
-              <span><strong>{event.name}</strong> {describe(event)}</span>
-            </li>
-          {/each}
-        </ol>
-      </section>
+      <div class="side">
+        <section>
+          <h3>Feed</h3>
+          {#if race.events.length === 0}<p class="muted">Nothing has happened yet.</p>{/if}
+          <ol aria-live="polite">
+            {#each race.events as event (event.racer)}
+              <li>
+                <time class="muted">{formatTime(event.atMs)}</time>
+                <span><strong>{event.name}</strong> {describe(event)}</span>
+              </li>
+            {/each}
+          </ol>
+        </section>
+        {#if room.hasLog}<Chat {name} {live} />{/if}
+      </div>
     {/if}
   </div>
 {/if}
@@ -304,6 +340,23 @@
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr));
     gap: 1.25rem;
+  }
+
+  .side {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.25rem;
+  }
+
+  .keys {
+    font-size: 0.85rem;
+  }
+
+  kbd {
+    padding: 0.05rem 0.4rem;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    font: inherit;
   }
 
   .board {
