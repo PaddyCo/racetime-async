@@ -2880,7 +2880,7 @@ checksum = "985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4"
 
 [[package]]
 name = "racetime-async"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "async-trait",
  "chrono",
@@ -2903,7 +2903,7 @@ dependencies = [
 
 [[package]]
 name = "racetime-async-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "skillratings",
  "thiserror 2.0.21",
@@ -2911,7 +2911,7 @@ dependencies = [
 
 [[package]]
 name = "racetime-async-store"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "racetime-async-core",
  "rusqlite",
@@ -2922,7 +2922,7 @@ dependencies = [
 
 [[package]]
 name = "racetime-client"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "async-trait",
  "chrono",
@@ -4458,7 +4458,7 @@ dependencies = [
 
 [[package]]
 name = "twitch-client"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "async-trait",
  "chrono",
