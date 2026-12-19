@@ -120,7 +120,7 @@ racetime-app is GPL-3.0, so we implement the published algorithm ourselves and d
 
 ## 4. Milestones
 
-Status: all milestones are done. Version 0.1.0 is ready but not tagged.
+Status: all milestones are done. Released as version 0.1.0.
 
 ### M0: Foundation
 
