@@ -48,6 +48,7 @@ Consequences for the design:
 ```
 crates/
   racetime-client/   HTTP client: typed models, rate limiting, caching, log parser
+  twitch-client/     Twitch sign-in and VOD lookup
   core/              Domain logic, no I/O: feed, placement, rating, stats
   store/             SQLite: migrations and repositories
 src-tauri/           Commands, session state, wiring
@@ -65,6 +66,7 @@ Hiding results is a backend responsibility, not a UI one. The frontend never rec
 - During a race, the backend sends only events that have already happened at the current elapsed time.
 - `FinalResults` can only be built from a completed session.
 - racetime.gg lists entrants by result, so the backend re-sorts them by score.
+- Racers' Twitch channels and VODs are only looked up and sent once your race is complete.
 - Raw race data is never logged or included in error messages.
 
 The race's info text is shown as is, since it holds the seed. If someone edited a spoiler into it, we cannot detect that.
@@ -97,11 +99,20 @@ All requests go through one client. The one exception is avatars: static images 
 - A search reads at most 5 pages, then offers "Load more". No background crawling.
 - User-Agent: `racetime-async/<version> (+https://github.com/PaddyCo/racetime-async)`.
 
+### Twitch VODs
+
+racetime.gg sends each entrant's Twitch channel with the race. Once your race is complete, the app asks Twitch's official API for a past broadcast that was running when the race started, and links to that moment. Broadcasts that began after the start are left out.
+
+- The API only answers signed-in apps. The user confirms a code in the browser (device code flow); the app has a public client ID, no secret, and requests no permissions.
+- The sign-in is in `twitch.json`, not in the database, so it is not in backups.
+- Channel IDs are cached for 30 days and the VODs of a race for a day, both in `response_cache`.
+- Twitch deletes most broadcasts after some weeks, so older races often have none.
+
 ### Data model
 
 | Table | Content | Added in |
 |---|---|---|
-| `response_cache` | Raw responses that go stale: categories, race lists, searches | M2 |
+| `response_cache` | Raw responses that go stale: categories, race lists, searches, Twitch lookups | M2 |
 | `races` | Raw race JSON and log, kept forever | M2 |
 | `starred_categories` | Categories shown first in the search | After M3 |
 | `asyncs` | Race, state, start time, outcome, your time | M2 |

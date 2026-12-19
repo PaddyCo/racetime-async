@@ -10,6 +10,7 @@ use crate::{
     past::{HistoryEntry, Statistics},
     room::{ChatMessage, RaceState, RoomView},
     service::Service,
+    twitch::{RacerVod, TwitchLogin, TwitchStatus},
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -153,6 +154,32 @@ pub fn race_chat(
     skip: usize,
 ) -> Result<Vec<ChatMessage>> {
     service.race_chat(&name, skip)
+}
+
+#[tauri::command]
+pub async fn twitch_status(service: State<'_, Service>) -> Result<TwitchStatus> {
+    Ok(service.twitch_status().await)
+}
+
+#[tauri::command]
+pub async fn connect_twitch(service: State<'_, Service>) -> Result<TwitchLogin> {
+    service.connect_twitch().await
+}
+
+/// Whether the user has confirmed the code from [`connect_twitch`] by now.
+#[tauri::command]
+pub async fn poll_twitch_login(service: State<'_, Service>) -> Result<bool> {
+    Ok(service.twitch.poll_login().await?)
+}
+
+#[tauri::command]
+pub async fn disconnect_twitch(service: State<'_, Service>) -> Result<()> {
+    Ok(service.twitch.disconnect().await?)
+}
+
+#[tauri::command]
+pub async fn race_vods(service: State<'_, Service>, name: String) -> Result<Vec<RacerVod>> {
+    service.race_vods(&name).await
 }
 
 /// Let the user choose where to save a copy of the database. Returns whether

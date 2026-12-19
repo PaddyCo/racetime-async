@@ -3,4 +3,4 @@
 /**
  * What the UI needs to react to; everything else is just a message.
  */
-export type ErrorKind = "blocked" | "other";
+export type ErrorKind = "blocked" | "twitchDisconnected" | "other";

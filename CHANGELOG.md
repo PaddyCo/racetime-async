@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- After a race, links to the racers' Twitch VODs that open at the start of the race
+
 ## 0.1.0 (2026-12-19)
 
 First version.

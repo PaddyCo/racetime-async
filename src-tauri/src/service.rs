@@ -9,6 +9,7 @@ use crate::{error::Result, room::LoadedRace};
 
 pub struct Service {
     pub(crate) client: Client,
+    pub(crate) twitch: twitch_client::Client,
     store: Mutex<Store>,
     clock: Box<dyn Fn() -> i64 + Send + Sync>,
     /// The last race used, so it is not parsed again on every tick.
@@ -19,11 +20,13 @@ impl Service {
     /// `clock` returns milliseconds since the Unix epoch.
     pub fn new(
         client: Client,
+        twitch: twitch_client::Client,
         store: Store,
         clock: impl Fn() -> i64 + Send + Sync + 'static,
     ) -> Self {
         Self {
             client,
+            twitch,
             store: Mutex::new(store),
             clock: Box::new(clock),
             recent_race: Mutex::default(),

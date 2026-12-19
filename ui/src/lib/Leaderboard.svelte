@@ -1,16 +1,19 @@
 <script lang="ts">
+  import { openUrl } from "@tauri-apps/plugin-opener";
   import { SvelteSet } from "svelte/reactivity";
   import type { RoomEntrant } from "./bindings/RoomEntrant";
   import type { Standing } from "./bindings/Standing";
   import { formatScore, formatTime, ordinal } from "./format";
 
   /** Entrants have no results yet, so only names and scores are shown. */
-  let { racers }: { racers: RoomEntrant[] | Standing[] } = $props();
+  type Props = { racers: RoomEntrant[] | Standing[]; vods?: Record<number, string> };
+  let { racers, vods = {} }: Props = $props();
 
   const rows = $derived(
     racers.map((racer, index) => {
       const standing = "id" in racer ? racer : undefined;
-      return { ...racer.profile, id: standing?.id ?? index, score: racer.score, standing };
+      const id = standing?.id ?? index;
+      return { ...racer.profile, id, score: racer.score, standing, vod: vods[id] };
     }),
   );
   const hasResults = $derived(rows.some((row) => row.standing));
@@ -35,7 +38,7 @@
     </tr>
   </thead>
   <tbody>
-    {#each rows as { id, name, discriminator, pronouns, avatar, score, standing } (id)}
+    {#each rows as { id, name, discriminator, pronouns, avatar, score, standing, vod } (id)}
       <tr class={{ you: standing?.isYou }}>
         {#if standing}
           <td class="place">{standing.place ? ordinal(standing.place) : "—"}</td>
@@ -63,6 +66,16 @@
                 onclick={() => toggleComment(id)}
               >
                 •••
+              </button>
+            {/if}
+            {#if vod}
+              <button
+                class="vod"
+                aria-label="Twitch VOD of {name}"
+                title="Watch from the start of the race"
+                onclick={() => openUrl(vod)}
+              >
+                VOD
               </button>
             {/if}
           </div>
@@ -147,6 +160,14 @@
     color: var(--bg);
     font-size: 0.6rem;
     line-height: 1rem;
+  }
+
+  .vod {
+    background: var(--accent);
+    color: var(--on-accent);
+    font-size: 0.7rem;
+    font-weight: 600;
+    line-height: 1.2rem;
   }
 
   .you {

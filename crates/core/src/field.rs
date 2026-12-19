@@ -18,6 +18,8 @@ pub struct Entrant {
     /// Stable across races. Missing for deleted accounts.
     pub racer_id: Option<String>,
     pub profile: Profile,
+    /// Login name on Twitch.
+    pub twitch: Option<String>,
     pub score: Option<i64>,
     pub comment: Option<String>,
     pub result: RacerResult,
@@ -186,6 +188,12 @@ impl Field {
         sorted(others.chain([self.you(your_status, your_time, your_place)]))
     }
 
+    /// Twitch login names by racer, as in [`Standing::id`].
+    pub fn twitch_logins(&self, _: &Completed) -> impl Iterator<Item = (usize, &str)> {
+        let entrants = self.entrants.iter().enumerate();
+        entrants.filter_map(|(id, entrant)| Some((id, entrant.twitch.as_deref()?)))
+    }
+
     fn you(&self, status: Status, time_ms: Option<i64>, place: Option<u32>) -> Standing {
         Standing {
             id: self.entrants.len(),
@@ -247,6 +255,7 @@ mod tests {
     fn entrant(name: &str, score: i64, result: RacerResult) -> Entrant {
         Entrant {
             racer_id: None,
+            twitch: None,
             profile: Profile {
                 name: name.into(),
                 ..Default::default()

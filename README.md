@@ -44,8 +44,14 @@ npm run dev
 
 Development builds use `RACETIME_ASYNC_URL` instead of racetime.gg when it is set, so you can try things against a local stand-in.
 
+### Twitch
+
+Links to racers' Twitch VODs need a Twitch client ID, which is public. [Register an application](https://dev.twitch.tv/console/apps) with client type **Public** and redirect URL `http://localhost`, then put its ID in `CLIENT_ID` in [`crates/twitch-client/src/lib.rs`](crates/twitch-client/src/lib.rs). Without one, the app hides everything about Twitch. Development builds also take it from `RACETIME_ASYNC_TWITCH_CLIENT_ID`, and `RACETIME_ASYNC_TWITCH_URL` points them at a stand-in.
+
 ## Your data
 
 Everything is in one file: `~/.local/share/io.github.paddyco.racetime-async/racetime-async.sqlite`. “Save a backup…” on the History page writes a copy. To restore one, close the app and put the copy in place of that file, removing any `-wal` and `-shm` files next to it.
+
+Your Twitch sign-in, if you connected it, is in `twitch.json` in the same folder. Backups do not contain it.
 
 Your score is an estimate, see [docs/score.md](docs/score.md).

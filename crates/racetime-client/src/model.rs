@@ -50,6 +50,9 @@ pub struct User {
     /// Image address.
     #[serde(default)]
     pub avatar: Option<String>,
+    /// Address of their channel.
+    #[serde(default)]
+    pub twitch_channel: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

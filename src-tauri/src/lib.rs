@@ -8,8 +8,9 @@ mod room;
 mod service;
 #[cfg(test)]
 mod testing;
+mod twitch;
 
-use std::{error::Error, fs};
+use std::{error::Error, fs, path::PathBuf};
 
 use commands::StartupError;
 use racetime_async_store::Store;
@@ -44,6 +45,11 @@ fn configure<R: Runtime>(builder: Builder<R>) -> Builder<R> {
         commands::delete_result,
         commands::race_chat,
         commands::export_database,
+        commands::twitch_status,
+        commands::connect_twitch,
+        commands::poll_twitch_login,
+        commands::disconnect_twitch,
+        commands::race_vods,
     ])
 }
 
@@ -54,10 +60,10 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             // The window explains what went wrong, see `StartupError`.
-            match open_store(app.handle()) {
-                Ok(store) => {
+            match open_data(app.handle()) {
+                Ok((store, twitch)) => {
                     let clock = || chrono::Utc::now().timestamp_millis();
-                    app.manage(Service::new(client(), store, clock));
+                    app.manage(Service::new(client(), twitch, store, clock));
                 }
                 Err(error) => {
                     app.manage(StartupError(error.to_string()));
@@ -69,10 +75,13 @@ pub fn run() {
         .expect("failed to start the application");
 }
 
-fn open_store<R: Runtime>(app: &AppHandle<R>) -> Result<Store, Box<dyn Error>> {
+fn open_data<R: Runtime>(
+    app: &AppHandle<R>,
+) -> Result<(Store, twitch_client::Client), Box<dyn Error>> {
     let dir = app.path().app_data_dir()?;
     fs::create_dir_all(&dir)?;
-    Ok(Store::open(&dir.join("racetime-async.sqlite"))?)
+    let store = Store::open(&dir.join("racetime-async.sqlite"))?;
+    Ok((store, twitch(dir.join("twitch.json"))))
 }
 
 /// Development builds can be pointed at a local stand-in for racetime.gg.
@@ -82,4 +91,18 @@ fn client() -> Client {
         return Client::with_transport(racetime_client::HttpTransport::new(&url));
     }
     Client::new()
+}
+
+/// Like [`client`]. A development build can also try out another client ID.
+fn twitch(token_file: PathBuf) -> twitch_client::Client {
+    use twitch_client::{CLIENT_ID, Client, HttpTransport};
+    #[cfg(debug_assertions)]
+    if let Ok(id) = std::env::var("RACETIME_ASYNC_TWITCH_CLIENT_ID") {
+        let transport = match std::env::var("RACETIME_ASYNC_TWITCH_URL") {
+            Ok(url) => HttpTransport::with_urls(&format!("{url}/oauth2"), &format!("{url}/helix")),
+            Err(_) => HttpTransport::new(),
+        };
+        return Client::new(transport, &id, token_file);
+    }
+    Client::new(HttpTransport::new(), CLIENT_ID, token_file)
 }

@@ -15,19 +15,21 @@ tauri-build.workspace = true
 
 [dependencies]
 chrono.workspace = true
+futures-util = "0.3"
 racetime-async-core.workspace = true
 racetime-async-store.workspace = true
 racetime-client.workspace = true
 serde.workspace = true
+serde_json.workspace = true
 tauri.workspace = true
 tauri-plugin-dialog.workspace = true
 tauri-plugin-opener.workspace = true
 ts-rs.workspace = true
+twitch-client.workspace = true
 
 [dev-dependencies]
 rusqlite.workspace = true
 async-trait.workspace = true
-serde_json.workspace = true
 tauri = { workspace = true, features = ["test"] }
 tempfile.workspace = true
 tokio = { workspace = true, features = ["macros", "rt", "test-util"] }

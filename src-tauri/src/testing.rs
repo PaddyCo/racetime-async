@@ -12,11 +12,41 @@ use std::{
 use async_trait::async_trait;
 use racetime_async_store::Store;
 use racetime_client::{Client, Response, Transport, TransportError};
+use tempfile::TempDir;
 
 use crate::service::Service;
 
+/// Answers by path and the parameter that says who is asked about.
+#[derive(Clone, Default)]
+pub struct FakeTwitch {
+    pub answers: Arc<Mutex<HashMap<String, String>>>,
+    pub requests: Arc<Mutex<Vec<String>>>,
+}
+
+#[async_trait]
+impl twitch_client::Transport for FakeTwitch {
+    async fn send(
+        &self,
+        request: twitch_client::Request,
+    ) -> Result<twitch_client::Response, twitch_client::TransportError> {
+        let about = |p: &&(&str, String)| matches!(p.0, "login" | "user_id");
+        let about: Vec<_> = request.params.iter().filter(about).collect();
+        let about: Vec<_> = about.into_iter().map(|p| p.1.as_str()).collect();
+        let key = format!("{} {}", request.path, about.join(","));
+        let body = self.answers.lock().unwrap().get(&key).cloned();
+        self.requests.lock().unwrap().push(key);
+        Ok(twitch_client::Response {
+            status: if body.is_some() { 200 } else { 500 },
+            body: body.unwrap_or_default(),
+        })
+    }
+}
+
 pub struct Harness {
     pub service: Service,
+    pub twitch: FakeTwitch,
+    /// Holds the Twitch sign-in.
+    _dir: TempDir,
     site: FakeSite,
     clock: Arc<AtomicI64>,
 }
@@ -48,12 +78,21 @@ impl Harness {
     pub fn with_store(store: Store) -> Self {
         let site = FakeSite::default();
         let clock = Arc::new(AtomicI64::new(1_800_000_000_000));
-        let service = Service::new(Client::with_transport(site.clone()), store, {
-            let clock = clock.clone();
-            move || clock.load(Ordering::Relaxed)
-        });
+        let twitch = FakeTwitch::default();
+        let dir = tempfile::tempdir().unwrap();
+        let service = Service::new(
+            Client::with_transport(site.clone()),
+            twitch_client::Client::new(twitch.clone(), "me", dir.path().join("twitch.json")),
+            store,
+            {
+                let clock = clock.clone();
+                move || clock.load(Ordering::Relaxed)
+            },
+        );
         Self {
             service,
+            twitch,
+            _dir: dir,
             site,
             clock,
         }

@@ -76,7 +76,13 @@ const complete: RaceState = {
 
 /** A backend holding one race whose state the test changes. */
 function backend(initial: RaceState | null) {
-  const fake = { state: initial, calls: [] as string[], chat: [] as ChatMessage[] };
+  const fake = {
+    state: initial,
+    calls: [] as string[],
+    chat: [] as ChatMessage[],
+    twitch: { available: false, connected: false },
+    confirmed: false,
+  };
   mockIPC((command, payload) => {
     fake.calls.push(command);
     switch (command) {
@@ -113,6 +119,16 @@ function backend(initial: RaceState | null) {
       case "plugin:opener|open_url":
         fake.calls.push((payload as { url: string }).url);
         return;
+      case "twitch_status":
+        return fake.twitch;
+      case "connect_twitch":
+        return { code: "ABCD", url: "https://www.twitch.tv/activate", intervalMs: 20 };
+      case "poll_twitch_login":
+        return fake.confirmed;
+      case "disconnect_twitch":
+        return;
+      case "race_vods":
+        return [{ racer: 0, url: "https://www.twitch.tv/videos/55?t=1h4m2s" }];
       case "active_race":
         return room.name;
       case "list_categories":
@@ -264,4 +280,37 @@ test("keys control the race, but not while typing", async () => {
   const before = fake.calls.length;
   await fireEvent.keyDown(notes, { key: "f" });
   expect(fake.calls.length).toBe(before);
+});
+
+test("VODs are offered after the race, once Twitch is connected", async () => {
+  const fake = backend(running);
+  fake.twitch = { available: true, connected: false };
+  mount();
+  await screen.findByRole("button", { name: "Finish" });
+  expect(fake.calls).not.toContain("twitch_status");
+
+  fake.state = complete;
+  await fireEvent.click(
+    await screen.findByRole("button", { name: "Connect Twitch" }, { timeout: 2000 }),
+  );
+  expect(await screen.findByText("ABCD")).toBeInTheDocument();
+  expect(fake.calls).toContain("https://www.twitch.tv/activate");
+  await waitFor(() => expect(fake.calls).toContain("poll_twitch_login"));
+  expect(fake.calls).not.toContain("race_vods");
+  fake.confirmed = true;
+
+  await click("Twitch VOD of Ada");
+  expect(fake.calls).toContain("https://www.twitch.tv/videos/55?t=1h4m2s");
+  expect(screen.queryByRole("button", { name: "Twitch VOD of You" })).not.toBeInTheDocument();
+  await click("Disconnect Twitch");
+  expect(await screen.findByRole("button", { name: "Connect Twitch" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Twitch VOD of Ada" })).not.toBeInTheDocument();
+});
+
+test("Twitch is not mentioned in builds that cannot use it", async () => {
+  const fake = backend(complete);
+  mount();
+  await waitFor(() => expect(fake.calls).toContain("twitch_status"));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(screen.queryByText(/Twitch/)).not.toBeInTheDocument();
 });

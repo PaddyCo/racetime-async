@@ -11,6 +11,7 @@ use racetime_client::{
 };
 use serde::Serialize;
 use ts_rs::TS;
+use twitch_client::login_from_channel;
 
 use crate::{
     error::{CommandError, Result},
@@ -27,7 +28,7 @@ pub struct LoadedRace {
     pub(crate) goal: String,
     pub(crate) custom_goal: bool,
     info: String,
-    started_at: i64,
+    pub(crate) started_at: i64,
     countdown_ms: i64,
     has_log: bool,
     pub(crate) field: Field,
@@ -349,7 +350,7 @@ impl Service {
             .ok_or_else(|| CommandError::new("you have not started this race"))
     }
 
-    fn settled_session(&self, name: &str, now: i64) -> Result<Option<Session>> {
+    pub(crate) fn settled_session(&self, name: &str, now: i64) -> Result<Option<Session>> {
         let store = self.store();
         let mut session = store.session(name)?;
         if let Some(session) = &mut session
@@ -361,7 +362,7 @@ impl Service {
     }
 
     /// The race from memory, or from the database after a restart.
-    fn loaded(&self, name: &str) -> Result<Arc<LoadedRace>> {
+    pub(crate) fn loaded(&self, name: &str) -> Result<Arc<LoadedRace>> {
         if let Some(race) = self.recent_race(|race| race.name == name) {
             return Ok(race);
         }
@@ -503,6 +504,10 @@ fn read_results(race: &RaceDetail, started_at: i64, log: &str) -> (Field, Vec<Ch
         };
         Some(Entrant {
             racer_id: entrant.user.as_ref().map(|user| user.id.clone()),
+            twitch: entrant
+                .user
+                .as_ref()
+                .and_then(|user| login_from_channel(user.twitch_channel.as_deref()?)),
             profile: entrant.user.as_ref().map_or_else(
                 || racetime_async_core::Profile {
                     name: "(deleted user)".to_owned(),

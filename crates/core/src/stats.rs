@@ -182,6 +182,7 @@ mod tests {
                 .iter()
                 .map(|(name, result)| Entrant {
                     racer_id: (*name != "deleted").then(|| name.to_lowercase()),
+                    twitch: None,
                     profile: Profile {
                         name: (*name).into(),
                         ..Default::default()

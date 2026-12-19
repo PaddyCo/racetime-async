@@ -119,6 +119,7 @@ mod tests {
     fn field() -> Field {
         let entrant = |score, result| Entrant {
             racer_id: None,
+            twitch: None,
             profile: Profile::default(),
             score,
             comment: None,

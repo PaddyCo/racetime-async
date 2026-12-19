@@ -22,6 +22,7 @@
   import ResultActions from "./ResultActions.svelte";
   import Leaderboard from "./Leaderboard.svelte";
   import LinkedText from "./LinkedText.svelte";
+  import TwitchVods from "./TwitchVods.svelte";
 
   const POLL_MS = 500;
   const TICK_MS = 100;
@@ -34,6 +35,7 @@
   let loadError = $state.raw<CommandError>();
   let actionError = $state("");
   let busy = $state(false);
+  let vods = $state.raw<Record<number, string>>({});
   let typedTime = $state("");
   const typedMs = $derived(parseTime(typedTime));
 
@@ -270,7 +272,8 @@
   <div class={["columns", { board: race }]}>
     <section>
       <h3>{race ? "Leaderboard" : `Entrants (${room.entrants.length})`}</h3>
-      <Leaderboard racers={race ? race.standings : room.entrants} />
+      <Leaderboard racers={race ? race.standings : room.entrants} {vods} />
+      {#if race?.phase === "complete"}<TwitchVods {name} bind:vods />{/if}
     </section>
     {#if race}
       <div class="side">
