@@ -46,7 +46,7 @@ Development builds use `RACETIME_ASYNC_URL` instead of racetime.gg when it is se
 
 ### Twitch
 
-Links to racers' Twitch VODs need a Twitch client ID, which is public. [Register an application](https://dev.twitch.tv/console/apps) with client type **Public** and redirect URL `http://localhost`, then put its ID in `CLIENT_ID` in [`crates/twitch-client/src/lib.rs`](crates/twitch-client/src/lib.rs). Without one, the app hides everything about Twitch. Development builds also take it from `RACETIME_ASYNC_TWITCH_CLIENT_ID`, and `RACETIME_ASYNC_TWITCH_URL` points them at a stand-in.
+Links to racers' Twitch VODs need a Twitch client ID, which is public. The one in the code belongs to this app. For a fork, [register your own application](https://dev.twitch.tv/console/apps) with client type **Public** and redirect URL `http://localhost`, then put its ID in `CLIENT_ID` in [`crates/twitch-client/src/lib.rs`](crates/twitch-client/src/lib.rs). Without one, the app hides everything about Twitch. Development builds also take it from `RACETIME_ASYNC_TWITCH_CLIENT_ID`, and `RACETIME_ASYNC_TWITCH_URL` points them at a stand-in.
 
 ## Your data
 

@@ -9,9 +9,9 @@ pub use client::{Client, Login, MAX_LOGINS};
 pub use transport::{HttpTransport, Request, Response, Service, Transport, TransportError};
 pub use video::{VodLink, login_from_channel};
 
-/// Identifies this app to Twitch. Public by design, there is no secret. While
-/// it is empty, the app works as if there were no Twitch support.
-pub const CLIENT_ID: &str = "";
+/// Identifies this app to Twitch. Public by design, there is no secret. If it
+/// is empty, the app works as if there were no Twitch support.
+pub const CLIENT_ID: &str = "lu5c7hn1i9g33mxha0fat8p5d8wbt4";
 
 pub type Result<T> = std::result::Result<T, Error>;
 
