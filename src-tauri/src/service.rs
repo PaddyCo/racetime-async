@@ -1,16 +1,18 @@
 //! Everything behind the commands, independent of Tauri.
 
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use racetime_async_store::Store;
 use racetime_client::{Client, Endpoint};
 
-use crate::error::Result;
+use crate::{error::Result, room::LoadedRace};
 
 pub struct Service {
     pub(crate) client: Client,
     store: Mutex<Store>,
     clock: Box<dyn Fn() -> i64 + Send + Sync>,
+    /// The last race used, so it is not parsed again on every tick.
+    recent_race: Mutex<Option<Arc<LoadedRace>>>,
 }
 
 impl Service {
@@ -24,6 +26,7 @@ impl Service {
             client,
             store: Mutex::new(store),
             clock: Box::new(clock),
+            recent_race: Mutex::default(),
         }
     }
 
@@ -34,6 +37,20 @@ impl Service {
     /// Never hold the guard across an await.
     pub(crate) fn store(&self) -> MutexGuard<'_, Store> {
         self.store.lock().unwrap()
+    }
+
+    pub(crate) fn recent_race(
+        &self,
+        wanted: impl FnOnce(&LoadedRace) -> bool,
+    ) -> Option<Arc<LoadedRace>> {
+        let recent = self.recent_race.lock().unwrap();
+        recent.as_ref().filter(|race| wanted(race)).cloned()
+    }
+
+    pub(crate) fn keep_loaded(&self, race: LoadedRace) -> Arc<LoadedRace> {
+        let race = Arc::new(race);
+        *self.recent_race.lock().unwrap() = Some(race.clone());
+        race
     }
 
     /// Fetch through the cache. A stale copy is used if racetime.gg fails.

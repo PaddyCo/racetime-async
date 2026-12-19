@@ -3,6 +3,7 @@
 mod commands;
 mod error;
 mod finder;
+mod room;
 mod service;
 #[cfg(test)]
 mod testing;
@@ -22,12 +23,21 @@ fn configure<R: Runtime>(builder: Builder<R>) -> Builder<R> {
         commands::list_goals,
         commands::search_racers,
         commands::find_races,
+        commands::open_race,
+        commands::active_race,
+        commands::race_state,
+        commands::start_race,
+        commands::cancel_race,
+        commands::finish_race,
+        commands::forfeit_race,
+        commands::undo_end,
     ])
 }
 
 /// Start the desktop application and block until it exits.
 pub fn run() {
     configure(tauri::Builder::default())
+        .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
             fs::create_dir_all(&dir)?;

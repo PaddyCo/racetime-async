@@ -80,6 +80,16 @@ button.primary {
   color: var(--muted);
 }
 
+button.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  text-align: left;
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+}
+
 [hidden] {
   display: none !important;
 }

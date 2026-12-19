@@ -63,6 +63,7 @@ Hiding results is a backend responsibility, not a UI one. The frontend never rec
 - `RacePreview` (list and room) has no field for times, places, finish/forfeit counts, end time or comments.
 - During a race, the backend sends only events that have already happened at the current elapsed time.
 - `FinalResults` can only be built from a completed session.
+- racetime.gg lists entrants by result, so the backend re-sorts them by score.
 - Raw race data is never logged or included in error messages.
 
 The race's info text is shown as is, since it holds the seed. If someone edited a spoiler into it, we cannot detect that.
@@ -116,6 +117,8 @@ We run the same calculation with you added to the field. The gap: the API expose
 racetime-app is GPL-3.0, so we implement the published algorithm ourselves and do not copy its code.
 
 ## 4. Milestones
+
+Status: M0 to M3 are done.
 
 ### M0: Foundation
 
@@ -201,7 +204,7 @@ Order: M0 to M3 are sequential. M4, M5 and the chat part of M6 each depend only 
 | `store` | Real SQLite in memory, every migration tested |
 | Commands | Integration tests with mock client and temporary database |
 | UI | Vitest component tests with mocked commands |
-| End to end | One happy path through `tauri-driver`, added in M3 if it proves stable here |
+| End to end | One happy path through `tauri-driver`, not set up yet: it needs `WebKitWebDriver`, which is not installed here |
 
 ## 6. Risks
 

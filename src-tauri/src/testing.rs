@@ -72,6 +72,10 @@ impl Harness {
         self.site.requests.lock().unwrap().clone()
     }
 
+    pub fn store_is_empty(&self, race: &str) -> bool {
+        self.service.store().race(race).unwrap().is_none()
+    }
+
     pub fn advance(&self, ms: i64) {
         self.clock.fetch_add(ms, Ordering::Relaxed);
     }

@@ -28,6 +28,7 @@ function backend(handlers: Handlers) {
       { slug: "sm64", name: "Super Mario 64", shortName: "SM64" },
     ],
     list_goals: () => ["Standard Ruleset"],
+    active_race: () => null,
     ...handlers,
   };
   mockIPC((command, payload) => {

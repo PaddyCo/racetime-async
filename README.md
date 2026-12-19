@@ -34,3 +34,5 @@ npm run dev
 | `npm run check` | Formatting, linting, type checks and all tests |
 | `npm run format` | Format all code |
 | `npm run build` | Build a release package |
+
+Development builds use `RACETIME_ASYNC_URL` instead of racetime.gg when it is set, so you can try things against a local stand-in.

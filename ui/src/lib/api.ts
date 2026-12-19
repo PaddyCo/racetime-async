@@ -4,7 +4,9 @@ import type { Category } from "./bindings/Category";
 import type { CommandError } from "./bindings/CommandError";
 import type { RaceQuery } from "./bindings/RaceQuery";
 import type { RaceResults } from "./bindings/RaceResults";
+import type { RaceState } from "./bindings/RaceState";
 import type { Racer } from "./bindings/Racer";
+import type { RoomView } from "./bindings/RoomView";
 
 export const appInfo = () => invoke<AppInfo>("app_info");
 export const resumeRequests = () => invoke<void>("resume_requests");
@@ -12,6 +14,15 @@ export const listCategories = () => invoke<Category[]>("list_categories");
 export const listGoals = (category: string) => invoke<string[]>("list_goals", { category });
 export const searchRacers = (term: string) => invoke<Racer[]>("search_racers", { term });
 export const findRaces = (query: RaceQuery) => invoke<RaceResults>("find_races", { query });
+
+export const openRace = (name: string) => invoke<RoomView>("open_race", { name });
+export const activeRace = () => invoke<string | null>("active_race");
+export const raceState = (name: string) => invoke<RaceState | null>("race_state", { name });
+export const startRace = (name: string) => invoke<RaceState>("start_race", { name });
+export const cancelRace = (name: string) => invoke<void>("cancel_race", { name });
+export const finishRace = (name: string) => invoke<RaceState>("finish_race", { name });
+export const forfeitRace = (name: string) => invoke<RaceState>("forfeit_race", { name });
+export const undoEnd = (name: string) => invoke<RaceState>("undo_end", { name });
 
 /** Commands reject with a CommandError, but Tauri itself can reject with a string. */
 export function toCommandError(error: unknown): CommandError {

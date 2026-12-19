@@ -1,0 +1,264 @@
+<script lang="ts">
+  import {
+    cancelRace,
+    finishRace,
+    forfeitRace,
+    openRace,
+    raceState,
+    startRace,
+    toCommandError,
+    undoEnd,
+  } from "./api";
+  import type { CommandError } from "./bindings/CommandError";
+  import type { FeedEvent } from "./bindings/FeedEvent";
+  import type { RaceState } from "./bindings/RaceState";
+  import type { RoomView } from "./bindings/RoomView";
+  import ErrorNotice from "./ErrorNotice.svelte";
+  import { formatAge, formatTime, ordinal } from "./format";
+  import Leaderboard from "./Leaderboard.svelte";
+  import LinkedText from "./LinkedText.svelte";
+
+  const POLL_MS = 500;
+  const TICK_MS = 100;
+
+  type Props = { name: string; onleave: () => void; ondone: (name: string) => void };
+  let { name, onleave, ondone }: Props = $props();
+
+  let room = $state.raw<RoomView>();
+  let race = $state.raw<RaceState | null>(null);
+  let loadError = $state.raw<CommandError>();
+  let actionError = $state("");
+  let busy = $state(false);
+
+  // The backend owns the clock. Between its answers we only animate.
+  let receivedAt = 0;
+  let sinceAnswer = $state(0);
+  // Bumped on every answer, so one that was overtaken can be dropped.
+  let answers = 0;
+
+  const live = $derived(race !== null && race.phase !== "complete");
+  const elapsed = $derived((race?.elapsedMs ?? 0) + sinceAnswer);
+  const clock = $derived.by(() => {
+    if (!race) return formatTime(0, true);
+    if (race.yourTimeMs !== null) return formatTime(race.yourTimeMs, true);
+    return elapsed < 0 ? `-${formatTime(-elapsed + 999)}` : formatTime(elapsed, true);
+  });
+  const you = $derived(race?.standings.find((racer) => racer.isYou));
+
+  function show(next: RaceState | null) {
+    const justDone = next?.phase === "complete" && race?.phase !== "complete";
+    race = next;
+    receivedAt = performance.now();
+    sinceAnswer = 0;
+    answers += 1;
+    if (justDone) ondone(name);
+  }
+
+  async function load() {
+    loadError = undefined;
+    try {
+      room = await openRace(name);
+      show(await raceState(name));
+    } catch (e) {
+      loadError = toCommandError(e);
+    }
+  }
+  load();
+
+  async function poll() {
+    const before = answers;
+    try {
+      const next = await raceState(name);
+      if (answers === before) show(next);
+    } catch (e) {
+      actionError = toCommandError(e).message;
+    }
+  }
+
+  async function act(action: (name: string) => Promise<RaceState | void>) {
+    busy = true;
+    actionError = "";
+    try {
+      show((await action(name)) ?? null);
+    } catch (e) {
+      actionError = toCommandError(e).message;
+    } finally {
+      busy = false;
+    }
+  }
+
+  $effect(() => {
+    if (!live) return;
+    const polling = setInterval(poll, POLL_MS);
+    const ticking = setInterval(() => (sinceAnswer = performance.now() - receivedAt), TICK_MS);
+    return () => {
+      clearInterval(polling);
+      clearInterval(ticking);
+    };
+  });
+
+  function describe(event: FeedEvent): string {
+    if (event.status === "finished") return `finished ${ordinal(event.place ?? 0)}`;
+    return event.status === "forfeited" ? "forfeited" : "was disqualified";
+  }
+</script>
+
+{#if !live}
+  <div><button onclick={onleave}>Back to races</button></div>
+{/if}
+
+{#if loadError}
+  <ErrorNotice error={loadError} retry={load} />
+{:else if !room}
+  <p class="muted" role="status">Loading race…</p>
+{:else}
+  <header>
+    <h2>{room.goal}</h2>
+    <p class="muted">
+      {room.category} · {name.split("/")[1]} · raced {formatAge(room.startedAt)}
+    </p>
+  </header>
+
+  <section>
+    <h3>Race info</h3>
+    {#if room.info}
+      <LinkedText text={room.info} />
+    {:else}
+      <p class="muted">No info was given for this race.</p>
+    {/if}
+    {#if !room.hasLog}
+      <p class="muted">
+        racetime.gg has no log of this race, so forfeits only show up once you are done.
+      </p>
+    {/if}
+  </section>
+
+  <section class="clock">
+    <div role="timer" class={{ countdown: race?.phase === "countdown" }}>{clock}</div>
+    {#if !race}
+      <p class="muted">
+        Get the seed ready first. The race begins {Math.round(room.countdownMs / 1000)} seconds after
+        you start.
+      </p>
+      <button class="primary" disabled={busy} onclick={() => act(startRace)}>
+        Start countdown
+      </button>
+    {:else if race.phase === "countdown"}
+      <button disabled={busy} onclick={() => act(cancelRace)}>Cancel</button>
+    {:else if race.phase === "running"}
+      <div class="buttons">
+        <button class="primary" disabled={busy} onclick={() => act(finishRace)}>Finish</button>
+        <button disabled={busy} onclick={() => act(forfeitRace)}>Forfeit</button>
+      </div>
+    {:else if race.phase === "pending"}
+      <p>Results in {Math.ceil(Math.max(0, race.undoLeftMs - sinceAnswer) / 1000)}…</p>
+      <button disabled={busy} onclick={() => act(undoEnd)}>Undo, I’m still racing</button>
+    {:else if you?.place}
+      <p class="result">You finished {ordinal(you.place)} of {race.standings.length}!</p>
+    {:else}
+      <p class="result">You forfeited.</p>
+    {/if}
+    {#if actionError}<p role="alert">{actionError}</p>{/if}
+  </section>
+
+  <div class="columns">
+    <section>
+      <h3>{race ? "Leaderboard" : `Entrants (${room.entrants.length})`}</h3>
+      {#if race}
+        <Leaderboard standings={race.standings} />
+      {:else}
+        <ul>
+          {#each room.entrants as entrant, index (index)}
+            <li><span>{entrant.name}</span><span class="muted">{entrant.score ?? "–"}</span></li>
+          {/each}
+        </ul>
+      {/if}
+    </section>
+    {#if race}
+      <section>
+        <h3>Feed</h3>
+        {#if race.events.length === 0}<p class="muted">Nothing has happened yet.</p>{/if}
+        <ol aria-live="polite">
+          {#each race.events as event (event.racer)}
+            <li>
+              <time class="muted">{formatTime(event.atMs)}</time>
+              <span><strong>{event.name}</strong> {describe(event)}</span>
+            </li>
+          {/each}
+        </ol>
+      </section>
+    {/if}
+  </div>
+{/if}
+
+<style>
+  section {
+    display: grid;
+    align-content: start;
+    gap: 0.75rem;
+    padding: 1rem;
+    background: var(--surface);
+    border-radius: 8px;
+  }
+
+  h3 {
+    font-size: 1rem;
+  }
+
+  .clock {
+    justify-items: center;
+    text-align: center;
+  }
+
+  [role="timer"] {
+    font-size: 3.5rem;
+    font-weight: 700;
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .countdown {
+    color: var(--warn);
+  }
+
+  .result {
+    font-size: 1.25rem;
+    font-weight: 600;
+  }
+
+  [role="alert"] {
+    color: var(--bad);
+  }
+
+  .buttons {
+    display: flex;
+    gap: 0.75rem;
+  }
+
+  .columns {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr));
+    gap: 1.25rem;
+  }
+
+  ul,
+  ol {
+    display: grid;
+    gap: 0.4rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  ul li {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+
+  ol li {
+    display: flex;
+    gap: 0.75rem;
+    font-variant-numeric: tabular-nums;
+  }
+</style>

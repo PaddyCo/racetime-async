@@ -10,6 +10,8 @@
   import { formatAge } from "./format";
   import RacerPicker from "./RacerPicker.svelte";
 
+  let { onopen }: { onopen: (race: string) => void } = $props();
+
   let category = $state.raw<Category>();
   let goals = $state.raw<string[]>([]);
   let goal = $state("");
@@ -49,6 +51,10 @@
       goal: goal || null,
       page: 1,
     });
+  }
+
+  export function markDone(name: string) {
+    races = races?.map((race) => (race.name === name ? { ...race, done: true } : race));
   }
 
   function loadMore() {
@@ -119,6 +125,7 @@
             {#if race.info}<p class="info">{race.info}</p>{/if}
           </div>
           {#if race.done}<span class="done">Done</span>{/if}
+          <button onclick={() => onopen(race.name)} aria-label="Open {race.name}">Open</button>
         </li>
       {/each}
     </ul>
@@ -198,6 +205,7 @@
   }
 
   .done {
+    margin-left: auto;
     color: var(--accent);
     font-weight: 600;
   }

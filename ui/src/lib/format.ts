@@ -18,3 +18,24 @@ export function formatAge(startedAt: number, now = Date.now()): string {
   if (days < 730) return relative.format(-Math.floor(days / 30.44), "month");
   return relative.format(-Math.floor(days / 365.25), "year");
 }
+
+/** 1st, 2nd, 3rd, 11th... */
+export function ordinal(n: number): string {
+  const suffix = { one: "st", two: "nd", few: "rd" } as Record<string, string>;
+  return n + (suffix[new Intl.PluralRules("en", { type: "ordinal" }).select(n)] ?? "th");
+}
+
+export type TextPart = { text: string; url?: string };
+
+/** Split text into plain parts and http(s) links. */
+export function splitLinks(text: string): TextPart[] {
+  const parts: TextPart[] = [];
+  let end = 0;
+  for (const match of text.matchAll(/https?:\/\/[^\s<>"]*[^\s<>".,;:!?)\]}']/g)) {
+    if (match.index > end) parts.push({ text: text.slice(end, match.index) });
+    parts.push({ text: match[0], url: match[0] });
+    end = match.index + match[0].length;
+  }
+  if (end < text.length) parts.push({ text: text.slice(end) });
+  return parts;
+}

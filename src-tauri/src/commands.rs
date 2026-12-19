@@ -1,3 +1,4 @@
+use racetime_async_core::Outcome;
 use serde::Serialize;
 use tauri::State;
 use ts_rs::TS;
@@ -5,6 +6,7 @@ use ts_rs::TS;
 use crate::{
     error::Result,
     finder::{Category, RaceQuery, RaceResults, Racer},
+    room::{RaceState, RoomView},
     service::Service,
 };
 
@@ -49,6 +51,46 @@ pub async fn search_racers(service: State<'_, Service>, term: String) -> Result<
 #[tauri::command]
 pub async fn find_races(service: State<'_, Service>, query: RaceQuery) -> Result<RaceResults> {
     service.find_races(&query).await
+}
+
+#[tauri::command]
+pub async fn open_race(service: State<'_, Service>, name: String) -> Result<RoomView> {
+    service.open_race(&name).await
+}
+
+#[tauri::command]
+pub fn active_race(service: State<'_, Service>) -> Result<Option<String>> {
+    service.active_race()
+}
+
+#[tauri::command]
+pub fn race_state(service: State<'_, Service>, name: String) -> Result<Option<RaceState>> {
+    service.race_state(&name)
+}
+
+#[tauri::command]
+pub fn start_race(service: State<'_, Service>, name: String) -> Result<RaceState> {
+    service.start_race(&name)
+}
+
+#[tauri::command]
+pub fn cancel_race(service: State<'_, Service>, name: String) -> Result<()> {
+    service.cancel_race(&name)
+}
+
+#[tauri::command]
+pub fn finish_race(service: State<'_, Service>, name: String) -> Result<RaceState> {
+    service.end_race(&name, Outcome::Finished)
+}
+
+#[tauri::command]
+pub fn forfeit_race(service: State<'_, Service>, name: String) -> Result<RaceState> {
+    service.end_race(&name, Outcome::Forfeited)
+}
+
+#[tauri::command]
+pub fn undo_end(service: State<'_, Service>, name: String) -> Result<RaceState> {
+    service.undo_end(&name)
 }
 
 #[cfg(test)]

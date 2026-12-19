@@ -1,0 +1,139 @@
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
+import { afterEach, expect, test, vi } from "vitest";
+import App from "./App.svelte";
+import type { RaceState } from "./lib/bindings/RaceState";
+import type { RoomView } from "./lib/bindings/RoomView";
+import type { Standing } from "./lib/bindings/Standing";
+import Room from "./lib/Room.svelte";
+
+afterEach(clearMocks);
+
+const room: RoomView = {
+  name: "ootr/calm-boo-1234",
+  category: "Ocarina of Time Randomizer",
+  goal: "Standard Ruleset",
+  info: "Seed: https://example.com/seed/1234",
+  startedAt: 0,
+  countdownMs: 25_000,
+  hasLog: true,
+  entrants: [{ name: "Ada", score: 1200 }],
+};
+
+const standing = (id: number, name: string, more: Partial<Standing> = {}): Standing => ({
+  id,
+  name,
+  isYou: name === "You",
+  score: null,
+  status: "racing",
+  timeMs: null,
+  place: null,
+  comment: null,
+  ...more,
+});
+
+const running: RaceState = {
+  phase: "running",
+  elapsedMs: 60_000,
+  undoLeftMs: 0,
+  yourTimeMs: null,
+  standings: [standing(1, "You"), standing(0, "Ada")],
+  events: [],
+};
+const pending: RaceState = {
+  ...running,
+  phase: "pending",
+  undoLeftMs: 5_000,
+  yourTimeMs: 60_000,
+};
+const complete: RaceState = {
+  ...running,
+  phase: "complete",
+  yourTimeMs: 60_000,
+  standings: [
+    standing(0, "Ada", { status: "finished", timeMs: 50_000, place: 1, comment: "easy" }),
+    standing(1, "You", { status: "finished", timeMs: 60_000, place: 2 }),
+  ],
+  events: [{ atMs: 50_000, racer: 0, name: "Ada", status: "finished", place: 1 }],
+};
+
+/** A backend holding one race whose state the test changes. */
+function backend(initial: RaceState | null) {
+  const fake = { state: initial, calls: [] as string[] };
+  mockIPC((command, payload) => {
+    fake.calls.push(command);
+    switch (command) {
+      case "open_race":
+        return room;
+      case "race_state":
+        return fake.state;
+      case "start_race":
+        return (fake.state = { ...running, phase: "countdown", elapsedMs: -25_000 });
+      case "cancel_race":
+        fake.state = null;
+        return;
+      case "finish_race":
+        return (fake.state = pending);
+      case "undo_end":
+        return (fake.state = running);
+      case "plugin:opener|open_url":
+        fake.calls.push((payload as { url: string }).url);
+        return;
+      case "active_race":
+        return room.name;
+      case "list_categories":
+        return [];
+      case "app_info":
+        return { version: "1", userAgent: "" };
+    }
+    throw new Error(`unexpected command ${command}`);
+  });
+  return fake;
+}
+
+const mount = () => {
+  const props = { name: room.name, onleave: vi.fn(), ondone: vi.fn() };
+  render(Room, props);
+  return props;
+};
+const click = async (name: string) => fireEvent.click(await screen.findByRole("button", { name }));
+
+test("starts and cancels the countdown", async () => {
+  backend(null);
+  mount();
+  await click("Start countdown");
+  expect(await screen.findByRole("timer")).toHaveTextContent("-0:00:25");
+  expect(screen.queryByRole("button", { name: "Back to races" })).not.toBeInTheDocument();
+  await click("Cancel");
+  expect(await screen.findByRole("button", { name: "Start countdown" })).toBeInTheDocument();
+});
+
+test("finish can be undone, and results follow once it cannot", async () => {
+  const fake = backend(running);
+  const { ondone } = mount();
+  await click("Finish");
+  expect(await screen.findByRole("timer")).toHaveTextContent("0:01:00.0");
+  await click("Undo, I’m still racing");
+  await click("Finish");
+  await screen.findByText("Results in 5…");
+  expect(ondone).not.toHaveBeenCalled();
+
+  fake.state = complete;
+  expect(await screen.findByText("You finished 2nd of 2!")).toBeInTheDocument();
+  expect(screen.getByText("“easy”")).toBeInTheDocument();
+  expect(screen.getByText("finished 1st")).toBeInTheDocument();
+  expect(ondone).toHaveBeenCalledExactlyOnceWith(room.name);
+});
+
+test("opens the seed link in the browser", async () => {
+  const fake = backend(null);
+  mount();
+  await click("https://example.com/seed/1234");
+  await waitFor(() => expect(fake.calls).toContain("https://example.com/seed/1234"));
+});
+
+test("returns to the active race after a restart", async () => {
+  backend(running);
+  render(App);
+  expect(await screen.findByRole("button", { name: "Finish" })).toBeInTheDocument();
+});
