@@ -1,0 +1,27 @@
+[package]
+name = "racetime-async"
+description = "Race finished racetime.gg races as if you were there"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+name = "racetime_async_lib"
+
+[build-dependencies]
+tauri-build.workspace = true
+
+[dependencies]
+racetime-client.workspace = true
+serde.workspace = true
+tauri.workspace = true
+ts-rs.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+tauri = { workspace = true, features = ["test"] }
+
+[lints]
+workspace = true
