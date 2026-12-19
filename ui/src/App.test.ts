@@ -1,9 +1,12 @@
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import { afterEach, expect, test } from "vitest";
 import App from "./App.svelte";
 import type { RacePreview } from "./lib/bindings/RacePreview";
+import type { HistoryEntry } from "./lib/bindings/HistoryEntry";
 import type { RaceQuery } from "./lib/bindings/RaceQuery";
+import type { Statistics } from "./lib/bindings/Statistics";
+import type { Summary } from "./lib/bindings/Summary";
 
 afterEach(clearMocks);
 
@@ -138,4 +141,84 @@ test("opens a pasted race link and loads no categories for it", async () => {
   expect(await screen.findByText("Loading race…")).toBeInTheDocument();
   expect(calls("open_race")).toEqual([{ name: "ootr/calm-boo-1234" }]);
   expect(calls("list_categories")).toHaveLength(0);
+});
+
+const summary: Summary = {
+  races: 2,
+  finished: 1,
+  averagePlace: 2.5,
+  averageBeaten: 0.4,
+  averageTimeMs: 3_600_000,
+  bestTimeMs: 3_500_000,
+};
+
+test("shows history and opens a race from it", async () => {
+  const entry: HistoryEntry = {
+    name: "ootr/calm-boo-1234",
+    category: "OoTR",
+    goal: "Standard Ruleset",
+    doneAt: 0,
+    timeMs: 3_600_000,
+    place: 2,
+    fieldSize: 6,
+    entered: false,
+    notes: "fun seed",
+  };
+  const calls = backend({
+    history: () => [entry, { ...entry, name: "ootr/b", timeMs: null, place: null, notes: "" }],
+    open_race: () => new Promise(() => {}),
+  });
+  render(App);
+  await click("History");
+  expect(await screen.findByText("2nd")).toBeInTheDocument();
+  expect(screen.getByText("DNF")).toBeInTheDocument();
+  expect(screen.getByText("fun seed")).toBeInTheDocument();
+  await click("Open ootr/calm-boo-1234");
+  expect(calls("open_race")).toEqual([{ name: "ootr/calm-boo-1234" }]);
+});
+
+test("shows statistics and finds a rival", async () => {
+  const profile = (name: string) => ({
+    name,
+    discriminator: "0001",
+    pronouns: null,
+    avatar: null,
+  });
+  const stats: Statistics = {
+    overall: summary,
+    categories: [{ name: "OoTR", summary, goals: [{ name: "Standard Ruleset", summary }] }],
+    rivals: [
+      { profile: profile("Ada"), wins: 1, losses: 3, ties: 0 },
+      { profile: profile("Brook"), wins: 2, losses: 0, ties: 0 },
+    ],
+  };
+  backend({ statistics: () => stats });
+  render(App);
+  await click("Statistics");
+  const cells = async (name: RegExp) =>
+    within(await screen.findByRole("row", { name }))
+      .getAllByRole("cell")
+      .map((cell) => cell.textContent);
+  expect(await cells(/Standard Ruleset/)).toEqual(["2", "2.5", "40%", "1:00:00", "0:58:20"]);
+  expect(await cells(/Ada/)).toEqual(["1", "3", "0", "25%"]);
+  await fireEvent.input(screen.getByLabelText("Find a racer"), { target: { value: "broo" } });
+  expect(screen.queryByRole("row", { name: /Ada/ })).not.toBeInTheDocument();
+  expect(screen.getByRole("row", { name: /Brook/ })).toBeInTheDocument();
+});
+
+test("explains empty history and statistics", async () => {
+  const none = { averagePlace: null, averageBeaten: null, averageTimeMs: null, bestTimeMs: null };
+  backend({
+    history: () => [],
+    statistics: () => ({
+      overall: { races: 0, finished: 0, ...none },
+      categories: [],
+      rivals: [],
+    }),
+  });
+  render(App);
+  await click("History");
+  expect(await screen.findByText(/No races yet/)).toBeInTheDocument();
+  await click("Statistics");
+  expect(await screen.findByText(/your statistics show up here/)).toBeInTheDocument();
 });

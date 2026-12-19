@@ -55,8 +55,8 @@
     });
   }
 
-  export function markDone(name: string) {
-    races = races?.map((race) => (race.name === name ? { ...race, done: true } : race));
+  export function markDone(name: string, done: boolean) {
+    races = races?.map((race) => (race.name === name ? { ...race, done } : race));
   }
 
   function loadMore() {

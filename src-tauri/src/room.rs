@@ -21,14 +21,14 @@ const DEFAULT_COUNTDOWN_MS: i64 = 15_000;
 
 /// A race ready to be run, without needing the network.
 pub struct LoadedRace {
-    name: String,
-    category: String,
-    goal: String,
+    pub(crate) name: String,
+    pub(crate) category: String,
+    pub(crate) goal: String,
     info: String,
     started_at: i64,
     countdown_ms: i64,
     has_log: bool,
-    field: Field,
+    pub(crate) field: Field,
 }
 
 /// What you may know before the race starts.
@@ -103,6 +103,8 @@ pub struct RaceState {
     pub your_time_ms: Option<i64>,
     /// You typed in your time.
     pub entered: bool,
+    /// Only once the race is complete.
+    pub notes: String,
     pub standings: Vec<Standing>,
     /// Oldest first.
     pub events: Vec<FeedEvent>,
@@ -228,7 +230,11 @@ impl Service {
         let Some(session) = self.settled_session(name, now)? else {
             return Ok(None);
         };
-        Ok(Some(state(&*self.loaded(name)?, &session, now)))
+        let mut state = state(&*self.loaded(name)?, &session, now);
+        if state.phase == RacePhase::Complete {
+            state.notes = self.store().notes(name)?;
+        }
+        Ok(Some(state))
     }
 
     pub fn start_race(&self, name: &str) -> Result<RaceState> {
@@ -361,6 +367,7 @@ fn state(race: &LoadedRace, session: &Session, now: i64) -> RaceState {
         resume_left_ms: session.resume_left(now),
         undo_left_ms: session.undo_left(now),
         entered: session.is_entered(),
+        notes: String::new(),
         your_time_ms: your_result.map(|r| r.ms),
         standings: standings.into_iter().map(Standing::from).collect(),
         events: events.into_iter().map(FeedEvent::from).collect(),
@@ -368,7 +375,11 @@ fn state(race: &LoadedRace, session: &Session, now: i64) -> RaceState {
 }
 
 impl LoadedRace {
-    fn parse(record: &RaceRecord) -> Result<Self> {
+    pub(crate) fn category_slug(&self) -> &str {
+        self.name.split('/').next().unwrap_or_default()
+    }
+
+    pub(crate) fn parse(record: &RaceRecord) -> Result<Self> {
         let race: RaceDetail = parse("race", &record.detail)?;
         if race.team_race {
             return Err(CommandError::new("team races are not supported yet"));
@@ -443,6 +454,7 @@ fn field(race: &RaceDetail, started_at: i64, log: &str) -> Field {
             _ => return None,
         };
         Some(Entrant {
+            racer_id: entrant.user.as_ref().map(|user| user.id.clone()),
             profile: entrant.user.as_ref().map_or_else(
                 || racetime_async_core::Profile {
                     name: "(deleted user)".to_owned(),

@@ -17,6 +17,9 @@ export function parseTime(text: string): number | undefined {
   return total * 1000 + Number(fraction.padEnd(3, "0")) || undefined;
 }
 
+export const formatPercent = (share: number | null) =>
+  share === null ? "–" : `${Math.round(share * 100)}%`;
+
 export const formatScore = (score: number | null) => score?.toLocaleString("en") ?? "n/a";
 
 const DAY = 24 * 60 * 60 * 1000;

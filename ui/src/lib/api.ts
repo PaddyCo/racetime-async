@@ -2,11 +2,13 @@ import { invoke } from "@tauri-apps/api/core";
 import type { AppInfo } from "./bindings/AppInfo";
 import type { Category } from "./bindings/Category";
 import type { CommandError } from "./bindings/CommandError";
+import type { HistoryEntry } from "./bindings/HistoryEntry";
 import type { RaceQuery } from "./bindings/RaceQuery";
 import type { RaceResults } from "./bindings/RaceResults";
 import type { RaceState } from "./bindings/RaceState";
 import type { Racer } from "./bindings/Racer";
 import type { RoomView } from "./bindings/RoomView";
+import type { Statistics } from "./bindings/Statistics";
 
 export const appInfo = () => invoke<AppInfo>("app_info");
 export const resumeRequests = () => invoke<void>("resume_requests");
@@ -32,6 +34,12 @@ export const enterTime = (name: string, ms: number) =>
   invoke<RaceState>("enter_time", { name, ms });
 /** Resolves to null if the time was typed in: then you have not started. */
 export const undoEnd = (name: string) => invoke<RaceState | null>("undo_end", { name });
+
+export const history = () => invoke<HistoryEntry[]>("history");
+export const statistics = () => invoke<Statistics>("statistics");
+export const saveNotes = (name: string, notes: string) =>
+  invoke<void>("save_notes", { name, notes });
+export const deleteResult = (name: string) => invoke<void>("delete_result", { name });
 
 /** Commands reject with a CommandError, but Tauri itself can reject with a string. */
 export function toCommandError(error: unknown): CommandError {

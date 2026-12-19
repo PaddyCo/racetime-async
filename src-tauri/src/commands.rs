@@ -6,6 +6,7 @@ use ts_rs::TS;
 use crate::{
     error::Result,
     finder::{self, Category, RaceQuery, RaceResults, Racer},
+    past::{HistoryEntry, Statistics},
     room::{RaceState, RoomView},
     service::Service,
 };
@@ -116,6 +117,26 @@ pub fn enter_time(service: State<'_, Service>, name: String, ms: i64) -> Result<
 #[tauri::command]
 pub fn undo_end(service: State<'_, Service>, name: String) -> Result<Option<RaceState>> {
     service.undo_end(&name)
+}
+
+#[tauri::command]
+pub async fn history(service: State<'_, Service>) -> Result<Vec<HistoryEntry>> {
+    service.history()
+}
+
+#[tauri::command]
+pub async fn statistics(service: State<'_, Service>) -> Result<Statistics> {
+    service.statistics()
+}
+
+#[tauri::command]
+pub fn save_notes(service: State<'_, Service>, name: String, notes: String) -> Result<()> {
+    service.save_notes(&name, &notes)
+}
+
+#[tauri::command]
+pub fn delete_result(service: State<'_, Service>, name: String) -> Result<()> {
+    service.delete_result(&name)
 }
 
 #[cfg(test)]

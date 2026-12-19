@@ -18,7 +18,11 @@ yourTimeMs: number | null,
 /**
  * You typed in your time.
  */
-entered: boolean, standings: Array<Standing>, 
+entered: boolean, 
+/**
+ * Only once the race is complete.
+ */
+notes: string, standings: Array<Standing>, 
 /**
  * Oldest first.
  */

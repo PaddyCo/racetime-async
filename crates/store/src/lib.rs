@@ -2,7 +2,7 @@
 
 use std::{collections::HashSet, path::Path, sync::LazyLock};
 
-use racetime_async_core::{Outcome, SavedSession, Session, YourResult};
+use racetime_async_core::{Completed, Outcome, Phase, SavedSession, Session, YourResult};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use rusqlite_migration::{M, Migrations};
 
@@ -21,6 +21,7 @@ static MIGRATIONS: LazyLock<Migrations<'static>> = LazyLock::new(|| {
         M::up(include_str!("../migrations/01-initial.sql")),
         M::up(include_str!("../migrations/02-starred-categories.sql")),
         M::up(include_str!("../migrations/03-pause-and-entered-times.sql")),
+        M::up(include_str!("../migrations/04-notes.sql")),
     ])
 });
 
@@ -38,6 +39,17 @@ pub struct CachedResponse {
 pub struct RaceRecord {
     pub detail: String,
     pub log: Option<String>,
+}
+
+/// One of your finished races.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResultRecord {
+    pub completed: Completed,
+    pub started_at: i64,
+    pub entered: bool,
+    pub notes: String,
+    /// Without the log, which says nothing about results.
+    pub race: RaceRecord,
 }
 
 pub struct Store {
@@ -205,6 +217,52 @@ impl Store {
     pub fn delete_session(&self, race: &str) -> Result<()> {
         self.db
             .execute("DELETE FROM asyncs WHERE race = ?1", [race])?;
+        Ok(())
+    }
+
+    /// All completed sessions, in no particular order.
+    pub fn results(&self) -> Result<Vec<ResultRecord>> {
+        self.db
+            .prepare_cached(
+                "SELECT started_at, state, outcome, result_ms, paused_ms, resumed_ms, entered,
+                        notes, detail
+                 FROM asyncs JOIN races ON races.name = asyncs.race
+                 WHERE state = 'complete'",
+            )?
+            .query_map([], |row| Ok((read_session(row)?, row.get(7)?, row.get(8)?)))?
+            .filter_map(|row| match row {
+                Err(error) => Some(Err(error.into())),
+                Ok((session, notes, detail)) => {
+                    let Phase::Complete(completed) = session.phase() else {
+                        return None;
+                    };
+                    Some(Ok(ResultRecord {
+                        completed,
+                        started_at: session.save().started_at,
+                        entered: session.is_entered(),
+                        notes,
+                        race: RaceRecord { detail, log: None },
+                    }))
+                }
+            })
+            .collect()
+    }
+
+    pub fn notes(&self, race: &str) -> Result<String> {
+        Ok(self
+            .db
+            .query_row("SELECT notes FROM asyncs WHERE race = ?1", [race], |row| {
+                row.get(0)
+            })
+            .optional()?
+            .unwrap_or_default())
+    }
+
+    pub fn save_notes(&self, race: &str, notes: &str) -> Result<()> {
+        self.db.execute(
+            "UPDATE asyncs SET notes = ?2 WHERE race = ?1",
+            [race, notes],
+        )?;
         Ok(())
     }
 

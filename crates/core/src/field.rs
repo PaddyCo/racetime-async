@@ -15,6 +15,8 @@ pub struct Profile {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entrant {
+    /// Stable across races. Missing for deleted accounts.
+    pub racer_id: Option<String>,
     pub profile: Profile,
     pub score: Option<i64>,
     pub comment: Option<String>,
@@ -75,6 +77,11 @@ impl Field {
         // racetime.gg lists entrants by result. Forget that order.
         entrants.sort_by_cached_key(|e| (Reverse(e.score), e.profile.name.to_lowercase()));
         Self { entrants }
+    }
+
+    /// Only for code that already holds a [`Completed`].
+    pub(crate) fn entrants(&self) -> &[Entrant] {
+        &self.entrants
     }
 
     /// Who is racing, best score first.
@@ -239,6 +246,7 @@ mod tests {
 
     fn entrant(name: &str, score: i64, result: RacerResult) -> Entrant {
         Entrant {
+            racer_id: None,
             profile: Profile {
                 name: name.into(),
                 ..Default::default()

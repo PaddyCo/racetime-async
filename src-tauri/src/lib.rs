@@ -3,6 +3,7 @@
 mod commands;
 mod error;
 mod finder;
+mod past;
 mod room;
 mod service;
 #[cfg(test)]
@@ -36,6 +37,10 @@ fn configure<R: Runtime>(builder: Builder<R>) -> Builder<R> {
         commands::resume_race,
         commands::enter_time,
         commands::undo_end,
+        commands::history,
+        commands::statistics,
+        commands::save_notes,
+        commands::delete_result,
     ])
 }
 

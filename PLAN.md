@@ -105,12 +105,10 @@ All requests go through one client. The one exception is avatars: static images 
 | `races` | Raw race JSON and log, kept forever | M2 |
 | `starred_categories` | Categories shown first in the search | After M3 |
 | `asyncs` | Race, state, start time, outcome, your time | M2 |
-| `racers`, `race_entrants` | Extracted from `races` for head-to-head statistics | M4 |
-| `rating_history` | Async, category, goal, mu, sigma, displayed score, algorithm version | M5 |
 
-Places are not stored: they follow from `races` and `asyncs`.
+Places, statistics and your score are not stored. They are calculated from `races` and `asyncs` when needed, so they cannot go stale and a better calculation applies to old races too.
 
-Times are integer milliseconds. Ratings can be rebuilt from `asyncs` and `race_entrants`, so the algorithm can be improved later without losing history.
+Times are integer milliseconds.
 
 ### Score estimate
 
@@ -122,7 +120,7 @@ racetime-app is GPL-3.0, so we implement the published algorithm ourselves and d
 
 ## 4. Milestones
 
-Status: M0 to M3 are done.
+Status: M0 to M4 are done.
 
 ### M0: Foundation
 

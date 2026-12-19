@@ -18,13 +18,14 @@
   import type { RoomView } from "./bindings/RoomView";
   import ErrorNotice from "./ErrorNotice.svelte";
   import { formatAge, formatTime, ordinal, parseTime } from "./format";
+  import ResultActions from "./ResultActions.svelte";
   import Leaderboard from "./Leaderboard.svelte";
   import LinkedText from "./LinkedText.svelte";
 
   const POLL_MS = 500;
   const TICK_MS = 100;
 
-  type Props = { name: string; onleave: () => void; ondone: (name: string) => void };
+  type Props = { name: string; onleave: () => void; ondone: (name: string, done: boolean) => void };
   let { name, onleave, ondone }: Props = $props();
 
   let room = $state.raw<RoomView>();
@@ -61,7 +62,7 @@
     receivedAt = performance.now();
     sinceAnswer = 0;
     answers += 1;
-    if (justDone) ondone(name);
+    if (justDone) ondone(name, true);
   }
 
   async function load() {
@@ -215,6 +216,17 @@
       </section>
     {/if}
   </div>
+
+  {#if race?.phase === "complete"}
+    <ResultActions
+      {name}
+      notes={race.notes}
+      ondelete={() => {
+        ondone(name, false);
+        onleave();
+      }}
+    />
+  {/if}
 
   <div class={["columns", { board: race }]}>
     <section>

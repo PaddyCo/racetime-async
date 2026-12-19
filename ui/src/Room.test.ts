@@ -47,6 +47,7 @@ const running: RaceState = {
   undoLeftMs: 0,
   yourTimeMs: null,
   entered: false,
+  notes: "",
   standings: [standing(1, "You"), standing(0, "Ada")],
   events: [],
 };
@@ -94,6 +95,11 @@ function backend(initial: RaceState | null) {
           entered: true,
           yourTimeMs: (payload as { ms: number }).ms,
         });
+      case "save_notes":
+        fake.calls.push((payload as { notes: string }).notes);
+        return;
+      case "delete_result":
+        return;
       case "undo_end":
         return (fake.state = fake.state?.entered ? null : running);
       case "plugin:opener|open_url":
@@ -144,7 +150,7 @@ test("finish can be undone, and results follow once it cannot", async () => {
   await click("Comment by Ada");
   expect(screen.getByText("easy")).toBeInTheDocument();
   expect(screen.getByText("finished 1st")).toBeInTheDocument();
-  expect(ondone).toHaveBeenCalledExactlyOnceWith(room.name);
+  expect(ondone).toHaveBeenCalledExactlyOnceWith(room.name, true);
 });
 
 test("opens the seed link in the browser", async () => {
@@ -188,4 +194,23 @@ test("a typed time is saved, and can be undone", async () => {
   await click("Undo");
   expect(await screen.findByRole("button", { name: "Start countdown" })).toBeInTheDocument();
   expect(screen.getByLabelText("Your time")).toHaveValue("1:15:00");
+});
+
+test("a result can be annotated, and deleted after confirming", async () => {
+  const fake = backend({ ...complete, notes: "old" });
+  const { onleave, ondone } = mount();
+  const notes = await screen.findByLabelText("Notes");
+  expect(notes).toHaveValue("old");
+  await fireEvent.input(notes, { target: { value: "new" } });
+  await fireEvent.change(notes);
+  expect(await screen.findByText("Saved")).toBeInTheDocument();
+  expect(fake.calls).toContain("new");
+
+  await click("Delete result");
+  await click("Keep it");
+  await click("Delete result");
+  expect(fake.calls).not.toContain("delete_result");
+  await click("Yes, delete it");
+  await waitFor(() => expect(onleave).toHaveBeenCalledOnce());
+  expect(ondone).toHaveBeenLastCalledWith(room.name, false);
 });
