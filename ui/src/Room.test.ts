@@ -2,12 +2,20 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import { afterEach, expect, test, vi } from "vitest";
 import App from "./App.svelte";
+import type { Profile } from "./lib/bindings/Profile";
 import type { RaceState } from "./lib/bindings/RaceState";
 import type { RoomView } from "./lib/bindings/RoomView";
 import type { Standing } from "./lib/bindings/Standing";
 import Room from "./lib/Room.svelte";
 
 afterEach(clearMocks);
+
+const profile = (name: string): Profile => ({
+  name,
+  discriminator: name === "You" ? null : "0001",
+  pronouns: null,
+  avatar: null,
+});
 
 const room: RoomView = {
   name: "ootr/calm-boo-1234",
@@ -17,12 +25,12 @@ const room: RoomView = {
   startedAt: 0,
   countdownMs: 25_000,
   hasLog: true,
-  entrants: [{ name: "Ada", score: 1200 }],
+  entrants: [{ profile: profile("Ada"), score: 1200 }],
 };
 
 const standing = (id: number, name: string, more: Partial<Standing> = {}): Standing => ({
   id,
-  name,
+  profile: profile(name),
   isYou: name === "You",
   score: null,
   status: "racing",
@@ -35,8 +43,10 @@ const standing = (id: number, name: string, more: Partial<Standing> = {}): Stand
 const running: RaceState = {
   phase: "running",
   elapsedMs: 60_000,
+  resumeLeftMs: 0,
   undoLeftMs: 0,
   yourTimeMs: null,
+  entered: false,
   standings: [standing(1, "You"), standing(0, "Ada")],
   events: [],
 };
@@ -74,8 +84,18 @@ function backend(initial: RaceState | null) {
         return;
       case "finish_race":
         return (fake.state = pending);
+      case "pause_race":
+        return (fake.state = { ...running, phase: "paused" });
+      case "resume_race":
+        return (fake.state = { ...running, phase: "resuming", resumeLeftMs: 3_000 });
+      case "enter_time":
+        return (fake.state = {
+          ...pending,
+          entered: true,
+          yourTimeMs: (payload as { ms: number }).ms,
+        });
       case "undo_end":
-        return (fake.state = running);
+        return (fake.state = fake.state?.entered ? null : running);
       case "plugin:opener|open_url":
         fake.calls.push((payload as { url: string }).url);
         return;
@@ -120,7 +140,9 @@ test("finish can be undone, and results follow once it cannot", async () => {
 
   fake.state = complete;
   expect(await screen.findByText("You finished 2nd of 2!")).toBeInTheDocument();
-  expect(screen.getByText("“easy”")).toBeInTheDocument();
+  expect(screen.queryByText("easy")).not.toBeInTheDocument();
+  await click("Comment by Ada");
+  expect(screen.getByText("easy")).toBeInTheDocument();
   expect(screen.getByText("finished 1st")).toBeInTheDocument();
   expect(ondone).toHaveBeenCalledExactlyOnceWith(room.name);
 });
@@ -136,4 +158,34 @@ test("returns to the active race after a restart", async () => {
   backend(running);
   render(App);
   expect(await screen.findByRole("button", { name: "Finish" })).toBeInTheDocument();
+});
+
+test("pausing stops the clock until the countdown is over", async () => {
+  const fake = backend(running);
+  mount();
+  await click("Pause");
+  await screen.findByRole("button", { name: "Continue" });
+  expect(screen.queryByRole("button", { name: "Finish" })).not.toBeInTheDocument();
+  await new Promise((resolve) => setTimeout(resolve, 250));
+  expect(screen.getByRole("timer")).toHaveTextContent("0:01:00.0");
+
+  await click("Continue");
+  expect(await screen.findByText("Continues in 3…")).toBeInTheDocument();
+  expect(screen.getByRole("timer")).toHaveTextContent("0:01:00.0");
+  fake.state = running;
+  expect(await screen.findByRole("button", { name: "Finish" })).toBeInTheDocument();
+});
+
+test("a typed time is saved, and can be undone", async () => {
+  backend(null);
+  mount();
+  const input = await screen.findByLabelText("Your time");
+  await fireEvent.input(input, { target: { value: "1:75:00" } });
+  expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+  await fireEvent.input(input, { target: { value: "1:15:00" } });
+  await click("Save 1:15:00");
+  expect(await screen.findByRole("timer")).toHaveTextContent("1:15:00.0");
+  await click("Undo");
+  expect(await screen.findByRole("button", { name: "Start countdown" })).toBeInTheDocument();
+  expect(screen.getByLabelText("Your time")).toHaveValue("1:15:00");
 });

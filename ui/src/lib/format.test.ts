@@ -1,11 +1,19 @@
 import { expect, test } from "vitest";
-import { formatAge, formatTime, ordinal, splitLinks } from "./format";
+import { formatAge, formatTime, ordinal, parseTime, splitLinks } from "./format";
 
 test("formats times like a stopwatch", () => {
   expect(formatTime(0)).toBe("0:00:00");
   expect(formatTime(6_984_836)).toBe("1:56:24");
   expect(formatTime(6_984_999, true)).toBe("1:56:24.9");
   expect(formatTime(100 * 3_600_000)).toBe("100:00:00");
+});
+
+test("reads typed times", () => {
+  expect(parseTime("1:56:24")).toBe(6_984_000);
+  expect(parseTime(" 56:24.8 ")).toBe(3_384_800);
+  for (const bad of ["", "90", "1:2:3", "1:60:00", "1:00:60", "0:00:00", "-1:00:00", "1h"]) {
+    expect(parseTime(bad), bad).toBeUndefined();
+  }
 });
 
 test("formats ages", () => {

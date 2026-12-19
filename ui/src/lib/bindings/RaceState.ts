@@ -10,11 +10,15 @@ export type RaceState = { phase: RacePhase,
 /**
  * Negative during the countdown.
  */
-elapsedMs: number, undoLeftMs: number, 
+elapsedMs: number, resumeLeftMs: number, undoLeftMs: number, 
 /**
  * Race time at which you clicked Finish or Forfeit.
  */
-yourTimeMs: number | null, standings: Array<Standing>, 
+yourTimeMs: number | null, 
+/**
+ * You typed in your time.
+ */
+entered: boolean, standings: Array<Standing>, 
 /**
  * Oldest first.
  */

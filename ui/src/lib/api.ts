@@ -26,7 +26,12 @@ export const startRace = (name: string) => invoke<RaceState>("start_race", { nam
 export const cancelRace = (name: string) => invoke<void>("cancel_race", { name });
 export const finishRace = (name: string) => invoke<RaceState>("finish_race", { name });
 export const forfeitRace = (name: string) => invoke<RaceState>("forfeit_race", { name });
-export const undoEnd = (name: string) => invoke<RaceState>("undo_end", { name });
+export const pauseRace = (name: string) => invoke<RaceState>("pause_race", { name });
+export const resumeRace = (name: string) => invoke<RaceState>("resume_race", { name });
+export const enterTime = (name: string, ms: number) =>
+  invoke<RaceState>("enter_time", { name, ms });
+/** Resolves to null if the time was typed in: then you have not started. */
+export const undoEnd = (name: string) => invoke<RaceState | null>("undo_end", { name });
 
 /** Commands reject with a CommandError, but Tauri itself can reject with a string. */
 export function toCommandError(error: unknown): CommandError {

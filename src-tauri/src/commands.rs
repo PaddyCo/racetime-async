@@ -99,7 +99,22 @@ pub fn forfeit_race(service: State<'_, Service>, name: String) -> Result<RaceSta
 }
 
 #[tauri::command]
-pub fn undo_end(service: State<'_, Service>, name: String) -> Result<RaceState> {
+pub fn pause_race(service: State<'_, Service>, name: String) -> Result<RaceState> {
+    service.pause_race(&name)
+}
+
+#[tauri::command]
+pub fn resume_race(service: State<'_, Service>, name: String) -> Result<RaceState> {
+    service.resume_race(&name)
+}
+
+#[tauri::command]
+pub fn enter_time(service: State<'_, Service>, name: String, ms: i64) -> Result<RaceState> {
+    service.enter_time(&name, ms)
+}
+
+#[tauri::command]
+pub fn undo_end(service: State<'_, Service>, name: String) -> Result<Option<RaceState>> {
     service.undo_end(&name)
 }
 

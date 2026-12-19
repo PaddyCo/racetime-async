@@ -50,8 +50,28 @@ pub struct RoomView {
 
 #[derive(Debug, Clone, Serialize, TS)]
 #[ts(export)]
-pub struct RoomEntrant {
+pub struct Profile {
     pub name: String,
+    pub discriminator: Option<String>,
+    pub pronouns: Option<String>,
+    pub avatar: Option<String>,
+}
+
+impl From<racetime_async_core::Profile> for Profile {
+    fn from(profile: racetime_async_core::Profile) -> Self {
+        Self {
+            name: profile.name,
+            discriminator: profile.discriminator,
+            pronouns: profile.pronouns,
+            avatar: profile.avatar,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export)]
+pub struct RoomEntrant {
+    pub profile: Profile,
     pub score: Option<i64>,
 }
 
@@ -61,6 +81,9 @@ pub struct RoomEntrant {
 pub enum RacePhase {
     Countdown,
     Running,
+    Paused,
+    /// Counting down to the end of a pause.
+    Resuming,
     /// You are done, but can still undo it.
     Pending,
     Complete,
@@ -74,9 +97,12 @@ pub struct RaceState {
     pub phase: RacePhase,
     /// Negative during the countdown.
     pub elapsed_ms: i64,
+    pub resume_left_ms: i64,
     pub undo_left_ms: i64,
     /// Race time at which you clicked Finish or Forfeit.
     pub your_time_ms: Option<i64>,
+    /// You typed in your time.
+    pub entered: bool,
     pub standings: Vec<Standing>,
     /// Oldest first.
     pub events: Vec<FeedEvent>,
@@ -97,7 +123,7 @@ pub enum RacerStatus {
 #[ts(export)]
 pub struct Standing {
     pub id: usize,
-    pub name: String,
+    pub profile: Profile,
     pub is_you: bool,
     pub score: Option<i64>,
     pub status: RacerStatus,
@@ -133,7 +159,7 @@ impl From<racetime_async_core::Standing> for Standing {
     fn from(standing: racetime_async_core::Standing) -> Self {
         Self {
             id: standing.id,
-            name: standing.name,
+            profile: standing.profile.into(),
             is_you: standing.is_you,
             score: standing.score,
             status: standing.status.into(),
@@ -206,6 +232,14 @@ impl Service {
     }
 
     pub fn start_race(&self, name: &str) -> Result<RaceState> {
+        self.begin(name, |race, now| Ok(Session::start(now, race.countdown_ms)))
+    }
+
+    fn begin(
+        &self,
+        name: &str,
+        session: impl FnOnce(&LoadedRace, i64) -> Result<Session>,
+    ) -> Result<RaceState> {
         let race = self.loaded(name)?;
         if self.store().session(name)?.is_some() {
             return Err(CommandError::new("you have already started this race"));
@@ -214,7 +248,7 @@ impl Service {
             return Err(CommandError::new("you are already in another race"));
         }
         let now = self.now();
-        let session = Session::start(now, race.countdown_ms);
+        let session = session(&race, now)?;
         self.store().insert_session(name, &session)?;
         Ok(state(&race, &session, now))
     }
@@ -230,8 +264,32 @@ impl Service {
         self.change_session(name, |session, now| session.end(outcome, now))
     }
 
-    pub fn undo_end(&self, name: &str) -> Result<RaceState> {
-        self.change_session(name, |session, now| session.undo(now))
+    pub fn pause_race(&self, name: &str) -> Result<RaceState> {
+        self.change_session(name, |session, now| session.pause(now))
+    }
+
+    pub fn resume_race(&self, name: &str) -> Result<RaceState> {
+        self.change_session(name, |session, now| session.resume(now))
+    }
+
+    /// Record a race you timed yourself.
+    pub fn enter_time(&self, name: &str, ms: i64) -> Result<RaceState> {
+        self.begin(name, |_, now| Ok(Session::enter(now, ms)?))
+    }
+
+    /// Take back Finish or Forfeit. Returns nothing if you typed in a time,
+    /// because then you are back to not having started.
+    pub fn undo_end(&self, name: &str) -> Result<Option<RaceState>> {
+        let now = self.now();
+        let mut session = self.require_session(name, now)?;
+        if !session.is_entered() {
+            return self
+                .change_session(name, |session, now| session.undo(now))
+                .map(Some);
+        }
+        session.undo(now)?;
+        self.store().delete_session(name)?;
+        Ok(None)
     }
 
     fn change_session(
@@ -278,6 +336,8 @@ impl Service {
 fn state(race: &LoadedRace, session: &Session, now: i64) -> RaceState {
     let elapsed = session.elapsed(now);
     let (phase, your_result) = match session.phase() {
+        Phase::Running if session.is_paused() => (RacePhase::Paused, None),
+        Phase::Running if session.resume_left(now) > 0 => (RacePhase::Resuming, None),
         Phase::Running if elapsed < 0 => (RacePhase::Countdown, None),
         Phase::Running => (RacePhase::Running, None),
         Phase::Pending(result) => (RacePhase::Pending, Some(result)),
@@ -288,6 +348,8 @@ fn state(race: &LoadedRace, session: &Session, now: i64) -> RaceState {
             race.field.final_standings(&completed),
             race.field.final_events(&completed),
         ),
+        // Until it is final, a mistyped time must not reveal anything.
+        Phase::Pending(_) if session.is_entered() => (race.field.standings_at(-1), Vec::new()),
         _ => (
             race.field.standings_at(elapsed),
             race.field.events_until(elapsed),
@@ -296,7 +358,9 @@ fn state(race: &LoadedRace, session: &Session, now: i64) -> RaceState {
     RaceState {
         phase,
         elapsed_ms: elapsed,
+        resume_left_ms: session.resume_left(now),
         undo_left_ms: session.undo_left(now),
+        entered: session.is_entered(),
         your_time_ms: your_result.map(|r| r.ms),
         standings: standings.into_iter().map(Standing::from).collect(),
         events: events.into_iter().map(FeedEvent::from).collect(),
@@ -342,8 +406,8 @@ impl LoadedRace {
             entrants: self
                 .field
                 .line_up()
-                .map(|(name, score)| RoomEntrant {
-                    name: name.to_owned(),
+                .map(|(profile, score)| RoomEntrant {
+                    profile: profile.clone().into(),
                     score,
                 })
                 .collect(),
@@ -379,10 +443,18 @@ fn field(race: &RaceDetail, started_at: i64, log: &str) -> Field {
             _ => return None,
         };
         Some(Entrant {
-            name: entrant
-                .user
-                .as_ref()
-                .map_or_else(|| "(deleted user)".to_owned(), |user| user.name.clone()),
+            profile: entrant.user.as_ref().map_or_else(
+                || racetime_async_core::Profile {
+                    name: "(deleted user)".to_owned(),
+                    ..Default::default()
+                },
+                |user| racetime_async_core::Profile {
+                    name: user.name.clone(),
+                    discriminator: user.discriminator.clone(),
+                    pronouns: user.pronouns.clone(),
+                    avatar: user.avatar.clone(),
+                },
+            ),
             score: entrant.score,
             comment: entrant.comment.clone(),
             result,
@@ -393,7 +465,7 @@ fn field(race: &RaceDetail, started_at: i64, log: &str) -> Field {
 
 #[cfg(test)]
 mod tests {
-    use racetime_async_core::UNDO_WINDOW_MS;
+    use racetime_async_core::{RESUME_COUNTDOWN_MS, UNDO_WINDOW_MS};
     use racetime_async_store::Store;
 
     use super::*;
@@ -435,7 +507,7 @@ mod tests {
         state
             .standings
             .iter()
-            .map(|s| (s.name.as_str(), s.status, s.place))
+            .map(|s| (s.profile.name.as_str(), s.status, s.place))
             .collect()
     }
 
@@ -443,7 +515,11 @@ mod tests {
     async fn the_room_reveals_nothing() {
         let harness = opened().await;
         let room = harness.service.open_race(RACE).await.unwrap();
-        let names: Vec<_> = room.entrants.iter().map(|e| e.name.as_str()).collect();
+        let names: Vec<_> = room
+            .entrants
+            .iter()
+            .map(|e| e.profile.name.as_str())
+            .collect();
         assert_eq!(
             names,
             ["Cleo", "Brook", "Ada", "(deleted user)", "Dev"],
@@ -551,7 +627,7 @@ mod tests {
         harness.advance(1000);
         harness.service.end_race(RACE, Outcome::Forfeited).unwrap();
         harness.advance(UNDO_WINDOW_MS - 1);
-        let state = harness.service.undo_end(RACE).unwrap();
+        let state = harness.service.undo_end(RACE).unwrap().unwrap();
         assert_eq!(state.phase, RacePhase::Running);
         assert_eq!(state.elapsed_ms, 1000 + UNDO_WINDOW_MS - 1);
 
@@ -562,6 +638,50 @@ mod tests {
         assert_eq!(state.phase, RacePhase::Complete);
         let you = state.standings.iter().find(|s| s.is_you).unwrap();
         assert_eq!((you.status, you.place), (RacerStatus::Forfeited, None));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_pause_also_stops_the_others() {
+        let harness = racing().await;
+        harness.advance(ADA - 1);
+        let state = harness.service.pause_race(RACE).unwrap();
+        assert_eq!(state.phase, RacePhase::Paused);
+        harness.advance(BROOK);
+        assert!(now(&harness).events.is_empty());
+
+        let state = harness.service.resume_race(RACE).unwrap();
+        assert_eq!(state.phase, RacePhase::Resuming);
+        assert_eq!(state.resume_left_ms, RESUME_COUNTDOWN_MS);
+        harness.advance(RESUME_COUNTDOWN_MS);
+        let state = now(&harness);
+        assert_eq!(state.phase, RacePhase::Running);
+        assert_eq!((state.elapsed_ms, state.events.len()), (ADA - 1, 0));
+        harness.advance(1);
+        assert_eq!(now(&harness).events.len(), 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn entering_a_time_reveals_results_only_once_final() {
+        let harness = opened().await;
+        let state = harness.service.enter_time(RACE, BROOK + 1).unwrap();
+        assert_eq!(state.phase, RacePhase::Pending);
+        assert!(state.events.is_empty());
+        assert!(
+            state
+                .standings
+                .iter()
+                .all(|s| s.status == RacerStatus::Racing && s.time_ms.is_none())
+        );
+
+        assert!(harness.service.undo_end(RACE).unwrap().is_none());
+        assert!(harness.service.race_state(RACE).unwrap().is_none());
+
+        harness.service.enter_time(RACE, BROOK - 1).unwrap();
+        harness.advance(UNDO_WINDOW_MS);
+        let state = now(&harness);
+        assert_eq!(state.phase, RacePhase::Complete);
+        assert_eq!(board(&state)[1], ("You", RacerStatus::Finished, Some(2)));
+        assert!(harness.service.enter_time(RACE, 1).is_err());
     }
 
     #[tokio::test(start_paused = true)]
@@ -619,7 +739,7 @@ mod tests {
         harness.service.start_race(RACE).unwrap();
         harness.advance(COUNTDOWN + 24 * 60 * 60 * 1000);
         let status = |state: &RaceState| {
-            let cleo = state.standings.iter().find(|s| s.name == "Cleo");
+            let cleo = state.standings.iter().find(|s| s.profile.name == "Cleo");
             cleo.unwrap().status
         };
         assert_eq!(status(&now(&harness)), RacerStatus::Racing);

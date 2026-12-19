@@ -81,11 +81,13 @@ Room -> Countdown -> Running -> PendingFinish / PendingForfeit -> Complete
 - Race detail and log are fetched before the countdown, so **a running race needs no network**.
 - The countdown uses the race's own `start_delay`.
 - The feed is a pure function of (race data, elapsed time), so it can be tested without waiting.
-- The start timestamp is saved to SQLite. Elapsed time is always `now - started_at`, so the timer survives a crash, restart or suspend. The UI only animates between updates.
+- A pause stops the clock for everyone. Continuing starts with a 3-second countdown.
+- A time can be typed in instead. It is marked as such and reveals nothing until it can no longer be undone.
+- The start timestamp is saved to SQLite. Elapsed time is `now - started_at`, which moves with every pause, so the timer survives a crash, restart or suspend. The UI only animates between updates.
 
 ### API politeness
 
-All requests go through one client, with no way around it:
+All requests go through one client. The one exception is avatars: static images that the webview loads as needed and caches itself.
 
 - One request at a time, at most one per second.
 - `429` and `503` honour `Retry-After`; other `5xx` and network errors use exponential backoff with jitter, at most 3 attempts.

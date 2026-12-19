@@ -43,6 +43,13 @@ pub struct User {
     /// Name with discriminator, as used in the race log.
     pub full_name: String,
     pub name: String,
+    #[serde(default)]
+    pub discriminator: Option<String>,
+    #[serde(default)]
+    pub pronouns: Option<String>,
+    /// Image address.
+    #[serde(default)]
+    pub avatar: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

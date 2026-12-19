@@ -2,7 +2,7 @@
 
 use std::{collections::HashSet, path::Path, sync::LazyLock};
 
-use racetime_async_core::{Outcome, Phase, Session, YourResult};
+use racetime_async_core::{Outcome, SavedSession, Session, YourResult};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use rusqlite_migration::{M, Migrations};
 
@@ -20,6 +20,7 @@ static MIGRATIONS: LazyLock<Migrations<'static>> = LazyLock::new(|| {
     Migrations::new(vec![
         M::up(include_str!("../migrations/01-initial.sql")),
         M::up(include_str!("../migrations/02-starred-categories.sql")),
+        M::up(include_str!("../migrations/03-pause-and-entered-times.sql")),
     ])
 });
 
@@ -133,7 +134,8 @@ impl Store {
         Ok(self
             .db
             .prepare_cached(
-                "SELECT started_at, state, outcome, result_ms FROM asyncs WHERE race = ?1",
+                "SELECT started_at, state, outcome, result_ms, paused_ms, resumed_ms, entered
+                 FROM asyncs WHERE race = ?1",
             )?
             .query_row([race], read_session)
             .optional()?)
@@ -153,20 +155,49 @@ impl Store {
 
     /// Fails if this race has a session or another one is active.
     pub fn insert_session(&self, race: &str, session: &Session) -> Result<()> {
-        let (state, outcome, ms) = columns(session.phase());
-        self.db.execute(
-            "INSERT INTO asyncs (race, started_at, state, outcome, result_ms)
-             VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![race, session.started_at(), state, outcome, ms],
-        )?;
-        Ok(())
+        self.write_session(
+            "INSERT INTO asyncs
+             (race, started_at, state, outcome, result_ms, paused_ms, resumed_ms, entered)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            race,
+            session,
+        )
     }
 
     pub fn update_session(&self, race: &str, session: &Session) -> Result<()> {
-        let (state, outcome, ms) = columns(session.phase());
+        self.write_session(
+            "UPDATE asyncs
+             SET started_at = ?2, state = ?3, outcome = ?4, result_ms = ?5, paused_ms = ?6,
+                 resumed_ms = ?7, entered = ?8
+             WHERE race = ?1",
+            race,
+            session,
+        )
+    }
+
+    fn write_session(&self, sql: &str, race: &str, session: &Session) -> Result<()> {
+        let saved = session.save();
+        let state = match saved.result {
+            None => "running",
+            Some(_) if saved.complete => "complete",
+            Some(_) => "pending",
+        };
+        let outcome = saved.result.map(|result| match result.outcome {
+            Outcome::Finished => "finished",
+            Outcome::Forfeited => "forfeited",
+        });
         self.db.execute(
-            "UPDATE asyncs SET state = ?2, outcome = ?3, result_ms = ?4 WHERE race = ?1",
-            params![race, state, outcome, ms],
+            sql,
+            params![
+                race,
+                saved.started_at,
+                state,
+                outcome,
+                saved.result.map(|result| result.ms),
+                saved.paused_ms,
+                saved.resumed_ms,
+                saved.entered,
+            ],
         )?;
         Ok(())
     }
@@ -187,19 +218,6 @@ impl Store {
     }
 }
 
-fn columns(phase: Phase) -> (&'static str, Option<&'static str>, Option<i64>) {
-    let (state, result) = match phase {
-        Phase::Running => ("running", None),
-        Phase::Pending(result) => ("pending", Some(result)),
-        Phase::Complete(completed) => ("complete", Some(completed.result())),
-    };
-    let outcome = result.map(|r| match r.outcome {
-        Outcome::Finished => "finished",
-        Outcome::Forfeited => "forfeited",
-    });
-    (state, outcome, result.map(|r| r.ms))
-}
-
 /// The table's CHECK constraints rule out any other text in these columns.
 fn read_session(row: &Row) -> rusqlite::Result<Session> {
     let state: String = row.get(1)?;
@@ -210,9 +228,16 @@ fn read_session(row: &Row) -> rusqlite::Result<Session> {
             "finished" => Outcome::Finished,
             _ => Outcome::Forfeited,
         };
-        (YourResult { outcome, ms }, state == "complete")
+        YourResult { outcome, ms }
     });
-    Ok(Session::restore(row.get(0)?, result))
+    Ok(Session::restore(SavedSession {
+        started_at: row.get(0)?,
+        result,
+        complete: state == "complete",
+        paused_ms: row.get(4)?,
+        resumed_ms: row.get(5)?,
+        entered: row.get(6)?,
+    }))
 }
 
 #[cfg(test)]
@@ -255,7 +280,14 @@ mod tests {
         assert_eq!(saved(), session);
         assert_eq!(store.active_race().unwrap().as_deref(), Some("ootr/a"));
 
-        session.end(Outcome::Forfeited, 500).unwrap();
+        session.pause(200).unwrap();
+        store.update_session("ootr/a", &session).unwrap();
+        assert_eq!(saved(), session);
+        session.resume(300).unwrap();
+        store.update_session("ootr/a", &session).unwrap();
+        assert_eq!(saved(), session);
+
+        session.end(Outcome::Forfeited, 5000).unwrap();
         store.update_session("ootr/a", &session).unwrap();
         assert_eq!(saved(), session);
         assert!(store.completed_races().unwrap().is_empty());
@@ -265,6 +297,14 @@ mod tests {
         assert_eq!(saved(), session);
         assert_eq!(store.active_race().unwrap(), None);
         assert!(store.completed_races().unwrap().contains("ootr/a"));
+    }
+
+    #[test]
+    fn entered_times_are_marked() {
+        let store = store_with_races();
+        let session = Session::enter(100, 10).unwrap();
+        store.insert_session("ootr/a", &session).unwrap();
+        assert!(store.session("ootr/a").unwrap().unwrap().is_entered());
     }
 
     #[test]

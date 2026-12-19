@@ -32,6 +32,9 @@ fn configure<R: Runtime>(builder: Builder<R>) -> Builder<R> {
         commands::cancel_race,
         commands::finish_race,
         commands::forfeit_race,
+        commands::pause_race,
+        commands::resume_race,
+        commands::enter_time,
         commands::undo_end,
     ])
 }

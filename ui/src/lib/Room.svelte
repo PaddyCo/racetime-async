@@ -1,10 +1,13 @@
 <script lang="ts">
   import {
     cancelRace,
+    enterTime,
     finishRace,
     forfeitRace,
     openRace,
+    pauseRace,
     raceState,
+    resumeRace,
     startRace,
     toCommandError,
     undoEnd,
@@ -14,7 +17,7 @@
   import type { RaceState } from "./bindings/RaceState";
   import type { RoomView } from "./bindings/RoomView";
   import ErrorNotice from "./ErrorNotice.svelte";
-  import { formatAge, formatTime, ordinal } from "./format";
+  import { formatAge, formatTime, ordinal, parseTime } from "./format";
   import Leaderboard from "./Leaderboard.svelte";
   import LinkedText from "./LinkedText.svelte";
 
@@ -29,6 +32,8 @@
   let loadError = $state.raw<CommandError>();
   let actionError = $state("");
   let busy = $state(false);
+  let typedTime = $state("");
+  const typedMs = $derived(parseTime(typedTime));
 
   // The backend owns the clock. Between its answers we only animate.
   let receivedAt = 0;
@@ -37,7 +42,12 @@
   let answers = 0;
 
   const live = $derived(race !== null && race.phase !== "complete");
-  const elapsed = $derived((race?.elapsedMs ?? 0) + sinceAnswer);
+  const resumeLeft = $derived(Math.max(0, (race?.resumeLeftMs ?? 0) - sinceAnswer));
+  const elapsed = $derived.by(() => {
+    if (!race) return 0;
+    if (race.phase === "paused") return race.elapsedMs;
+    return race.elapsedMs + Math.max(0, sinceAnswer - race.resumeLeftMs);
+  });
   const clock = $derived.by(() => {
     if (!race) return formatTime(0, true);
     if (race.yourTimeMs !== null) return formatTime(race.yourTimeMs, true);
@@ -75,7 +85,7 @@
     }
   }
 
-  async function act(action: (name: string) => Promise<RaceState | void>) {
+  async function act(action: (name: string) => Promise<RaceState | null | void>) {
     busy = true;
     actionError = "";
     try {
@@ -133,46 +143,83 @@
     {/if}
   </section>
 
-  <section class="clock">
-    <div role="timer" class={{ countdown: race?.phase === "countdown" }}>{clock}</div>
-    {#if !race}
-      <p class="muted">
-        Get the seed ready first. The race begins {Math.round(room.countdownMs / 1000)} seconds after
-        you start.
-      </p>
-      <button class="primary" disabled={busy} onclick={() => act(startRace)}>
-        Start countdown
-      </button>
-    {:else if race.phase === "countdown"}
-      <button disabled={busy} onclick={() => act(cancelRace)}>Cancel</button>
-    {:else if race.phase === "running"}
-      <div class="buttons">
-        <button class="primary" disabled={busy} onclick={() => act(finishRace)}>Finish</button>
-        <button disabled={busy} onclick={() => act(forfeitRace)}>Forfeit</button>
-      </div>
-    {:else if race.phase === "pending"}
-      <p>Results in {Math.ceil(Math.max(0, race.undoLeftMs - sinceAnswer) / 1000)}…</p>
-      <button disabled={busy} onclick={() => act(undoEnd)}>Undo, I’m still racing</button>
-    {:else if you?.place}
-      <p class="result">You finished {ordinal(you.place)} of {race.standings.length}!</p>
-    {:else}
-      <p class="result">You forfeited.</p>
-    {/if}
-    {#if actionError}<p role="alert">{actionError}</p>{/if}
-  </section>
-
   <div class="columns">
+    <section class="clock">
+      {#if !race}<h3>Race it now</h3>{/if}
+      <div
+        role="timer"
+        class={{
+          countdown: race?.phase === "countdown" || race?.phase === "paused" || resumeLeft > 0,
+        }}
+      >
+        {clock}
+      </div>
+      {#if !race}
+        <p class="muted">
+          Get the seed ready first. The race begins {Math.round(room.countdownMs / 1000)} seconds after
+          you start.
+        </p>
+        <button class="primary" disabled={busy} onclick={() => act(startRace)}>
+          Start countdown
+        </button>
+      {:else if race.phase === "countdown"}
+        <button disabled={busy} onclick={() => act(cancelRace)}>Cancel</button>
+      {:else if race.phase === "running"}
+        <div class="buttons">
+          <button class="primary" disabled={busy} onclick={() => act(finishRace)}>Finish</button>
+          <button disabled={busy} onclick={() => act(pauseRace)}>Pause</button>
+          <button disabled={busy} onclick={() => act(forfeitRace)}>Forfeit</button>
+        </div>
+      {:else if race.phase === "paused"}
+        <p>Paused. So is everyone else.</p>
+        <div class="buttons">
+          <button class="primary" disabled={busy} onclick={() => act(resumeRace)}>Continue</button>
+          <button disabled={busy} onclick={() => act(forfeitRace)}>Forfeit</button>
+        </div>
+      {:else if race.phase === "resuming"}
+        <p role="status">Continues in {Math.ceil(resumeLeft / 1000)}…</p>
+        <button disabled={busy} onclick={() => act(pauseRace)}>Pause</button>
+      {:else if race.phase === "pending"}
+        <p>Results in {Math.ceil(Math.max(0, race.undoLeftMs - sinceAnswer) / 1000)}…</p>
+        <button disabled={busy} onclick={() => act(undoEnd)}>
+          {race.entered ? "Undo" : "Undo, I’m still racing"}
+        </button>
+      {:else if you?.place}
+        <p class="result">You finished {ordinal(you.place)} of {race.standings.length}!</p>
+      {:else}
+        <p class="result">You forfeited.</p>
+      {/if}
+      {#if actionError}<p role="alert">{actionError}</p>{/if}
+    </section>
+    {#if !race}
+      <section>
+        <h3>Already raced it?</h3>
+        <p class="muted">Enter your time to see how you placed.</p>
+        <form
+          onsubmit={(event) => {
+            event.preventDefault();
+            if (typedMs) act((name) => enterTime(name, typedMs));
+          }}
+        >
+          <label>
+            Your time
+            <input placeholder="1:23:45" autocomplete="off" bind:value={typedTime} />
+          </label>
+          <button class="primary" disabled={busy || !typedMs}>
+            {typedMs ? `Save ${formatTime(typedMs)}` : "Save"}
+          </button>
+        </form>
+        {#if typedTime.trim() && !typedMs}
+          <p class="muted">Write it as hours:minutes:seconds, or minutes:seconds.</p>
+        {/if}
+      </section>
+    {/if}
+  </div>
+
+  <div class={["columns", { board: race }]}>
     <section>
       <h3>{race ? "Leaderboard" : `Entrants (${room.entrants.length})`}</h3>
-      {#if race}
-        <Leaderboard standings={race.standings} />
-      {:else}
-        <ul>
-          {#each room.entrants as entrant, index (index)}
-            <li><span>{entrant.name}</span><span class="muted">{entrant.score ?? "–"}</span></li>
-          {/each}
-        </ul>
-      {/if}
+      <Leaderboard racers={race ? race.standings : room.entrants} />
     </section>
     {#if race}
       <section>
@@ -241,19 +288,35 @@
     gap: 1.25rem;
   }
 
-  ul,
+  .board {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    align-items: start;
+  }
+
+  @media (max-width: 52rem) {
+    .board {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 0.5rem;
+  }
+
+  label {
+    display: grid;
+    gap: 0.3rem;
+  }
+
   ol {
     display: grid;
     gap: 0.4rem;
     margin: 0;
     padding: 0;
     list-style: none;
-  }
-
-  ul li {
-    display: flex;
-    justify-content: space-between;
-    gap: 1rem;
   }
 
   ol li {

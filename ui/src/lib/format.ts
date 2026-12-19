@@ -7,6 +7,18 @@ export function formatTime(ms: number, tenths = false): string {
   return tenths ? `${base}.${total % 10}` : base;
 }
 
+/** Read `1:23:45`, `23:45` or either with decimals into milliseconds. */
+export function parseTime(text: string): number | undefined {
+  const match = /^(?:(\d{1,3}):)?(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?$/.exec(text.trim());
+  if (!match) return undefined;
+  const [, hours = "0", minutes = "", seconds = "", fraction = ""] = match;
+  if (Number(minutes) > 59 || Number(seconds) > 59) return undefined;
+  const total = (Number(hours) * 60 + Number(minutes)) * 60 + Number(seconds);
+  return total * 1000 + Number(fraction.padEnd(3, "0")) || undefined;
+}
+
+export const formatScore = (score: number | null) => score?.toLocaleString("en") ?? "n/a";
+
 const DAY = 24 * 60 * 60 * 1000;
 
 /** How long ago a race was held; old seeds may no longer be available. */

@@ -2,9 +2,20 @@ use std::cmp::Reverse;
 
 use crate::{Completed, Outcome};
 
+/// How a racer presents themselves.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Profile {
+    pub name: String,
+    /// Tells apart people with the same name, e.g. `0001`.
+    pub discriminator: Option<String>,
+    pub pronouns: Option<String>,
+    /// Image address.
+    pub avatar: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entrant {
-    pub name: String,
+    pub profile: Profile,
     pub score: Option<i64>,
     pub comment: Option<String>,
     pub result: RacerResult,
@@ -31,7 +42,7 @@ pub enum Status {
 pub struct Standing {
     /// Stable for the whole race; says nothing about the result.
     pub id: usize,
-    pub name: String,
+    pub profile: Profile,
     pub is_you: bool,
     pub score: Option<i64>,
     pub status: Status,
@@ -62,13 +73,13 @@ const YOUR_NAME: &str = "You";
 impl Field {
     pub fn new(mut entrants: Vec<Entrant>) -> Self {
         // racetime.gg lists entrants by result. Forget that order.
-        entrants.sort_by_cached_key(|e| (Reverse(e.score), e.name.to_lowercase()));
+        entrants.sort_by_cached_key(|e| (Reverse(e.score), e.profile.name.to_lowercase()));
         Self { entrants }
     }
 
-    /// Names and scores, best score first.
-    pub fn line_up(&self) -> impl Iterator<Item = (&str, Option<i64>)> {
-        self.entrants.iter().map(|e| (e.name.as_str(), e.score))
+    /// Who is racing, best score first.
+    pub fn line_up(&self) -> impl Iterator<Item = (&Profile, Option<i64>)> {
+        self.entrants.iter().map(|e| (&e.profile, e.score))
     }
 
     /// Everything that has happened by `elapsed`, oldest first.
@@ -109,7 +120,7 @@ impl Field {
                 Some(FeedEvent {
                     at_ms: at,
                     racer,
-                    name: entrant.name.clone(),
+                    name: entrant.profile.name.clone(),
                     status,
                     place: (status == Status::Finished).then(|| self.place(at, your_time)),
                 })
@@ -128,7 +139,7 @@ impl Field {
             let time_ms = (status == Status::Finished).then_some(at);
             Standing {
                 id,
-                name: entrant.name.clone(),
+                profile: entrant.profile.clone(),
                 is_you: false,
                 score: entrant.score,
                 status,
@@ -155,7 +166,7 @@ impl Field {
             };
             Standing {
                 id,
-                name: entrant.name.clone(),
+                profile: entrant.profile.clone(),
                 is_you: false,
                 score: entrant.score,
                 status,
@@ -171,7 +182,10 @@ impl Field {
     fn you(&self, status: Status, time_ms: Option<i64>, place: Option<u32>) -> Standing {
         Standing {
             id: self.entrants.len(),
-            name: YOUR_NAME.to_owned(),
+            profile: Profile {
+                name: YOUR_NAME.to_owned(),
+                ..Default::default()
+            },
             is_you: true,
             score: None,
             status,
@@ -225,7 +239,10 @@ mod tests {
 
     fn entrant(name: &str, score: i64, result: RacerResult) -> Entrant {
         Entrant {
-            name: name.into(),
+            profile: Profile {
+                name: name.into(),
+                ..Default::default()
+            },
             score: Some(score),
             comment: Some(format!("{name} spoils")),
             result,
@@ -257,13 +274,16 @@ mod tests {
     }
 
     fn places(standings: &[Standing]) -> Vec<(&str, Option<u32>)> {
-        standings.iter().map(|s| (&*s.name, s.place)).collect()
+        standings
+            .iter()
+            .map(|s| (&*s.profile.name, s.place))
+            .collect()
     }
 
     #[test]
     fn line_up_ignores_result_order() {
         let field = field();
-        let names: Vec<_> = field.line_up().map(|(name, _)| name).collect();
+        let names: Vec<_> = field.line_up().map(|(profile, _)| &*profile.name).collect();
         assert_eq!(names, ["Fay", "Dev", "Eli", "Brook", "Cleo", "Ada", "Gus"]);
     }
 
