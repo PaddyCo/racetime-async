@@ -1,0 +1,10 @@
+{
+  "name": "Ocarina of Time Randomizer",
+  "short_name": "OoTR",
+  "slug": "ootr",
+  "url": "/ootr",
+  "data_url": "/ootr/data",
+  "image": null,
+  "goals": ["Standard Ruleset", "Triforce Blitz"],
+  "current_races": []
+}

@@ -1,0 +1,110 @@
+{
+  "count": 4,
+  "num_pages": 2,
+  "races": [
+    {
+      "name": "ootr/calm-boo-1234",
+      "status": {
+        "value": "finished",
+        "verbose_value": "finished",
+        "help_text": ""
+      },
+      "url": "/ootr/calm-boo-1234",
+      "data_url": "/ootr/calm-boo-1234/data",
+      "goal": {
+        "name": "Standard Ruleset",
+        "custom": false
+      },
+      "info": "Hash: Bow Saw Map\nhttps://example.com/seed/1234",
+      "entrants_count": 5,
+      "entrants_count_finished": 3,
+      "entrants_count_inactive": 2,
+      "opened_at": "2026-12-19T01:41:51.070Z",
+      "started_at": "2026-12-19T02:04:02.161Z",
+      "time_limit": "P1DT00H00M00S",
+      "opened_by_bot": null,
+      "ended_at": "2026-12-19T05:46:18.814Z",
+      "cancelled_at": null,
+      "recordable": true,
+      "recorded": false
+    },
+    {
+      "name": "ootr/tiny-fez-2222",
+      "status": {
+        "value": "finished",
+        "verbose_value": "finished",
+        "help_text": ""
+      },
+      "url": "/ootr/tiny-fez-2222",
+      "data_url": "/ootr/tiny-fez-2222/data",
+      "goal": {
+        "name": "Standard Ruleset",
+        "custom": false
+      },
+      "info": "Hash: Bow Saw Map\nhttps://example.com/seed/1234",
+      "entrants_count": 2,
+      "entrants_count_finished": 0,
+      "entrants_count_inactive": 2,
+      "opened_at": "2026-12-19T01:41:51.070Z",
+      "started_at": "2026-12-19T02:04:02.161Z",
+      "time_limit": "P1DT00H00M00S",
+      "opened_by_bot": null,
+      "ended_at": "2026-12-19T05:46:18.814Z",
+      "cancelled_at": null,
+      "recordable": true,
+      "recorded": false
+    },
+    {
+      "name": "ootr/odd-cid-3333",
+      "status": {
+        "value": "finished",
+        "verbose_value": "finished",
+        "help_text": ""
+      },
+      "url": "/ootr/odd-cid-3333",
+      "data_url": "/ootr/odd-cid-3333/data",
+      "goal": {
+        "name": "Triforce Blitz",
+        "custom": false
+      },
+      "info": "Hash: Bow Saw Map\nhttps://example.com/seed/1234",
+      "entrants_count": 9,
+      "entrants_count_finished": 7,
+      "entrants_count_inactive": 2,
+      "opened_at": "2026-12-19T01:41:51.070Z",
+      "started_at": "2026-12-19T02:04:02.161Z",
+      "time_limit": "P1DT00H00M00S",
+      "opened_by_bot": null,
+      "ended_at": "2026-12-19T05:46:18.814Z",
+      "cancelled_at": null,
+      "recordable": true,
+      "recorded": false
+    },
+    {
+      "name": "ootr/lazy-ash-4444",
+      "status": {
+        "value": "cancelled",
+        "verbose_value": "cancelled",
+        "help_text": ""
+      },
+      "url": "/ootr/lazy-ash-4444",
+      "data_url": "/ootr/lazy-ash-4444/data",
+      "goal": {
+        "name": "Standard Ruleset",
+        "custom": false
+      },
+      "info": "Hash: Bow Saw Map\nhttps://example.com/seed/1234",
+      "entrants_count": 12,
+      "entrants_count_finished": 10,
+      "entrants_count_inactive": 2,
+      "opened_at": "2026-12-19T01:41:51.070Z",
+      "started_at": null,
+      "time_limit": "P1DT00H00M00S",
+      "opened_by_bot": null,
+      "ended_at": "2026-12-19T05:46:18.814Z",
+      "cancelled_at": null,
+      "recordable": true,
+      "recorded": false
+    }
+  ]
+}

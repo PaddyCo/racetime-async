@@ -1,0 +1,189 @@
+{
+  "version": 45,
+  "name": "ootr/calm-boo-1234",
+  "slug": "calm-boo-1234",
+  "status": {
+    "value": "finished",
+    "verbose_value": "finished",
+    "help_text": ""
+  },
+  "url": "/ootr/calm-boo-1234",
+  "data_url": "/ootr/calm-boo-1234/data",
+  "category": {
+    "name": "Ocarina of Time Randomizer",
+    "short_name": "OoTR",
+    "slug": "ootr",
+    "url": "/ootr",
+    "data_url": "/ootr/data",
+    "image": null
+  },
+  "goal": {
+    "name": "Standard Ruleset",
+    "custom": false
+  },
+  "info": "Hash: Bow Saw Map\nhttps://example.com/seed/1234",
+  "info_bot": null,
+  "info_user": "Hash: Bow Saw Map\nhttps://example.com/seed/1234",
+  "team_race": false,
+  "entrants_count": 5,
+  "entrants_count_finished": 3,
+  "entrants_count_inactive": 2,
+  "entrants": [
+    {
+      "user": {
+        "id": "user000000000001",
+        "full_name": "Ada#0001",
+        "name": "Ada",
+        "discriminator": "0001",
+        "url": "/user/user000000000001/ada",
+        "avatar": null,
+        "pronouns": null,
+        "flair": "",
+        "twitch_name": null,
+        "twitch_channel": null,
+        "can_moderate": false
+      },
+      "team": null,
+      "status": {
+        "value": "done",
+        "verbose_value": "done",
+        "help_text": ""
+      },
+      "finish_time": "P0DT01H56M24.836576S",
+      "finished_at": "2026-12-19T04:00:26.998Z",
+      "place": 1,
+      "place_ordinal": null,
+      "score": 1200,
+      "score_change": null,
+      "comment": null,
+      "has_comment": false,
+      "stream_live": false,
+      "stream_override": false,
+      "actions": []
+    },
+    {
+      "user": {
+        "id": "user000000000002",
+        "full_name": "Brook#0002",
+        "name": "Brook",
+        "discriminator": "0002",
+        "url": "/user/user000000000002/brook",
+        "avatar": null,
+        "pronouns": null,
+        "flair": "",
+        "twitch_name": null,
+        "twitch_channel": null,
+        "can_moderate": false
+      },
+      "team": null,
+      "status": {
+        "value": "done",
+        "verbose_value": "done",
+        "help_text": ""
+      },
+      "finish_time": "P0DT02H09M25.100000S",
+      "finished_at": "2026-12-19T04:13:27.261Z",
+      "place": 2,
+      "place_ordinal": null,
+      "score": 2926,
+      "score_change": null,
+      "comment": "close one",
+      "has_comment": true,
+      "stream_live": false,
+      "stream_override": false,
+      "actions": []
+    },
+    {
+      "user": null,
+      "team": null,
+      "status": {
+        "value": "done",
+        "verbose_value": "done",
+        "help_text": ""
+      },
+      "finish_time": "P0DT03H42M16.700000S",
+      "finished_at": "2026-12-19T05:46:18.861Z",
+      "place": 3,
+      "place_ordinal": null,
+      "score": null,
+      "score_change": null,
+      "comment": null,
+      "has_comment": false,
+      "stream_live": false,
+      "stream_override": false,
+      "actions": []
+    },
+    {
+      "user": {
+        "id": "user000000000003",
+        "full_name": "Cleo#0003",
+        "name": "Cleo",
+        "discriminator": "0003",
+        "url": "/user/user000000000003/cleo",
+        "avatar": null,
+        "pronouns": null,
+        "flair": "",
+        "twitch_name": null,
+        "twitch_channel": null,
+        "can_moderate": false
+      },
+      "team": null,
+      "status": {
+        "value": "dnf",
+        "verbose_value": "dnf",
+        "help_text": ""
+      },
+      "finish_time": null,
+      "finished_at": null,
+      "place": null,
+      "place_ordinal": null,
+      "score": 3171,
+      "score_change": null,
+      "comment": "got lost",
+      "has_comment": true,
+      "stream_live": false,
+      "stream_override": false,
+      "actions": []
+    },
+    {
+      "user": {
+        "id": "user000000000004",
+        "full_name": "Dev#0004",
+        "name": "Dev",
+        "discriminator": "0004",
+        "url": "/user/user000000000004/dev",
+        "avatar": null,
+        "pronouns": null,
+        "flair": "",
+        "twitch_name": null,
+        "twitch_channel": null,
+        "can_moderate": false
+      },
+      "team": null,
+      "status": {
+        "value": "dq",
+        "verbose_value": "dq",
+        "help_text": ""
+      },
+      "finish_time": null,
+      "finished_at": null,
+      "place": null,
+      "place_ordinal": null,
+      "score": null,
+      "score_change": null,
+      "comment": null,
+      "has_comment": false,
+      "stream_live": false,
+      "stream_override": false,
+      "actions": []
+    }
+  ],
+  "opened_at": "2026-12-19T01:41:51.070Z",
+  "start_delay": "P0DT00H00M25S",
+  "started_at": "2026-12-19T02:04:02.161Z",
+  "ended_at": "2026-12-19T05:46:18.814Z",
+  "cancelled_at": null,
+  "time_limit": "P1DT00H00M00S",
+  "recordable": true,
+  "recorded": false
+}

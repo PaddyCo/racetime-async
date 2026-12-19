@@ -1,4 +1,23 @@
 //! Client for the racetime.gg public API.
+//!
+//! [`Client`] is the only way to reach racetime.gg, and it paces every request.
+
+mod client;
+mod endpoint;
+mod error;
+mod log;
+mod model;
+mod transport;
+
+pub use client::{Client, MAX_ATTEMPTS, MIN_INTERVAL};
+pub use endpoint::Endpoint;
+pub use error::{Error, Result};
+pub use log::{LogEvent, LogEventKind, parse_log};
+pub use model::{
+    Categories, CategoryDetail, CategorySummary, Entrant, EntrantStatus, Goal, RaceDetail,
+    RacePage, RaceStatus, RaceSummary, User, UserSearch, parse,
+};
+pub use transport::{HttpTransport, Response, Transport, TransportError};
 
 /// Sent with every request so racetime.gg's admins can see what is calling
 /// them and where to report problems.

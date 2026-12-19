@@ -1,0 +1,17 @@
+{
+  "results": [
+    {
+      "id": "user000000000001",
+      "full_name": "Ada#0001",
+      "name": "Ada",
+      "discriminator": "0001",
+      "url": "/user/user000000000001/ada",
+      "avatar": null,
+      "pronouns": null,
+      "flair": "",
+      "twitch_name": null,
+      "twitch_channel": null,
+      "can_moderate": false
+    }
+  ]
+}

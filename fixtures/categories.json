@@ -1,0 +1,20 @@
+{
+  "categories": [
+    {
+      "name": "Ocarina of Time Randomizer",
+      "short_name": "OoTR",
+      "slug": "ootr",
+      "url": "/ootr",
+      "data_url": "/ootr/data",
+      "image": null
+    },
+    {
+      "name": "Super Mario 64",
+      "short_name": "SM64",
+      "slug": "sm64",
+      "url": "/ootr",
+      "data_url": "/ootr/data",
+      "image": null
+    }
+  ]
+}
