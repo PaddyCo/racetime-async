@@ -5,7 +5,7 @@ use ts_rs::TS;
 
 use crate::{
     error::Result,
-    finder::{Category, RaceQuery, RaceResults, Racer},
+    finder::{self, Category, RaceQuery, RaceResults, Racer},
     room::{RaceState, RoomView},
     service::Service,
 };
@@ -36,6 +36,16 @@ pub fn resume_requests(service: State<'_, Service>) {
 #[tauri::command]
 pub async fn list_categories(service: State<'_, Service>) -> Result<Vec<Category>> {
     service.categories().await
+}
+
+#[tauri::command]
+pub fn star_category(service: State<'_, Service>, slug: String, starred: bool) -> Result<()> {
+    service.star_category(&slug, starred)
+}
+
+#[tauri::command]
+pub fn race_from_link(link: String) -> Result<String> {
+    finder::race_from_link(&link)
 }
 
 #[tauri::command]

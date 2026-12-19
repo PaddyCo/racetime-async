@@ -51,6 +51,13 @@
     border-bottom: 1px solid var(--line);
     text-align: left;
     vertical-align: top;
+    white-space: nowrap;
+  }
+
+  /* Only the racer column gives way; the others keep their content whole. */
+  td:nth-child(2) {
+    width: 100%;
+    white-space: normal;
     overflow-wrap: anywhere;
   }
 

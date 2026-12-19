@@ -1,13 +1,18 @@
 //! Finding races. Nothing here may reveal how a race went.
 
+use std::cmp::Reverse;
+
 use racetime_client::{
-    Categories, CategoryDetail, CategorySummary, Endpoint, RacePage, RaceStatus, RaceSummary, User,
-    UserSearch, parse,
+    Categories, CategoryDetail, Endpoint, RacePage, RaceStatus, RaceSummary, User, UserSearch,
+    parse, parse_popularity, race_name_from_link,
 };
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::{error::Result, service::Service};
+use crate::{
+    error::{CommandError, Result},
+    service::Service,
+};
 
 const MINUTE: i64 = 60 * 1000;
 const CATEGORY_TTL: i64 = 24 * 60 * MINUTE;
@@ -25,16 +30,7 @@ pub struct Category {
     pub slug: String,
     pub name: String,
     pub short_name: String,
-}
-
-impl From<CategorySummary> for Category {
-    fn from(category: CategorySummary) -> Self {
-        Self {
-            slug: category.slug,
-            name: category.name,
-            short_name: category.short_name,
-        }
-    }
+    pub starred: bool,
 }
 
 #[derive(Debug, Clone, Serialize, TS)]
@@ -62,6 +58,8 @@ pub struct RaceQuery {
     pub min_entrants: Option<u32>,
     pub racer_id: Option<String>,
     pub goal: Option<String>,
+    /// Words that must all appear in the goal, race name or info.
+    pub text: Option<String>,
     /// Page to start from: 1, or `nextPage` of the previous results.
     pub page: u32,
 }
@@ -91,10 +89,47 @@ pub struct RaceResults {
 }
 
 impl Service {
+    /// All categories, most raced first.
     pub async fn categories(&self) -> Result<Vec<Category>> {
         let body = self.fetch(&Endpoint::Categories, CATEGORY_TTL).await?;
         let list: Categories = parse("category list", &body)?;
-        Ok(list.categories.into_iter().map(Category::from).collect())
+        let raced = parse_popularity(&self.home_page().await?);
+        let starred = self.store().starred_categories()?;
+        let mut categories: Vec<_> = list
+            .categories
+            .into_iter()
+            .map(|category| Category {
+                starred: starred.contains(&category.slug),
+                slug: category.slug,
+                name: category.name,
+                short_name: category.short_name,
+            })
+            .collect();
+        // The sort is stable, so the rest stays alphabetical.
+        categories.sort_by_key(|c| Reverse(raced.get(&c.slug).copied().unwrap_or(0)));
+        Ok(categories)
+    }
+
+    /// The home page, only used to order categories. That is not worth any
+    /// trouble: after a failure we make do with what we have for a day.
+    async fn home_page(&self) -> Result<String> {
+        let key = Endpoint::Home.path()?;
+        let cached = self.store().cached_response(&key)?;
+        if let Some(cached) = &cached
+            && (0..CATEGORY_TTL).contains(&(self.now() - cached.fetched_at))
+        {
+            return Ok(cached.body.clone());
+        }
+        let page = match self.client.fetch(&Endpoint::Home).await {
+            Ok(page) => page.to_string(),
+            Err(_) => cached.map(|cached| cached.body).unwrap_or_default(),
+        };
+        self.store().cache_response(&key, &page, self.now())?;
+        Ok(page)
+    }
+
+    pub fn star_category(&self, slug: &str, starred: bool) -> Result<()> {
+        Ok(self.store().star_category(slug, starred)?)
     }
 
     pub async fn goals(&self, category: String) -> Result<Vec<String>> {
@@ -146,10 +181,16 @@ impl Service {
             }
         }
         // racetime.gg sorts by when races ended, which hints at their length.
-        races.sort_by_key(|race| std::cmp::Reverse(race.started_at));
+        races.sort_by_key(|race| Reverse(race.started_at));
         races.dedup_by(|a, b| a.name == b.name);
         Ok(RaceResults { races, next_page })
     }
+}
+
+/// The race a pasted link points to, as `<category>/<race>`.
+pub fn race_from_link(link: &str) -> Result<String> {
+    race_name_from_link(link)
+        .ok_or_else(|| CommandError::new("That is not a link to a racetime.gg race."))
 }
 
 fn preview(race: RaceSummary, query: &RaceQuery, done: bool) -> Option<RacePreview> {
@@ -157,7 +198,8 @@ fn preview(race: RaceSummary, query: &RaceQuery, done: bool) -> Option<RacePrevi
     let matches = race.status == RaceStatus::Finished
         && category == query.category
         && race.entrants_count >= query.min_entrants.unwrap_or(0)
-        && query.goal.as_ref().is_none_or(|g| *g == race.goal.name);
+        && query.goal.as_ref().is_none_or(|g| *g == race.goal.name)
+        && contains_words(&race, query.text.as_deref().unwrap_or_default());
     if !matches {
         return None;
     }
@@ -169,6 +211,15 @@ fn preview(race: RaceSummary, query: &RaceQuery, done: bool) -> Option<RacePrevi
         entrants_count: race.entrants_count,
         done,
     })
+}
+
+fn contains_words(race: &RaceSummary, words: &str) -> bool {
+    let info = race.info.as_deref().unwrap_or_default();
+    let text = format!("{}\n{}\n{info}", race.goal.name, race.name).to_lowercase();
+    words
+        .to_lowercase()
+        .split_whitespace()
+        .all(|word| text.contains(word))
 }
 
 #[cfg(test)]
@@ -187,6 +238,7 @@ mod tests {
             min_entrants: None,
             racer_id: None,
             goal: None,
+            text: None,
             page: 1,
         }
     }
@@ -229,6 +281,30 @@ mod tests {
         };
         let found = harness.service.find_races(&blitz).await.unwrap();
         assert_eq!(names(&found), ["ootr/odd-cid-3333"]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn filters_by_words_in_title_and_info() {
+        let harness = harness();
+        for (text, expected) in [
+            ("triforce", vec!["ootr/odd-cid-3333"]),
+            ("SEED/1234 blitz", vec!["ootr/odd-cid-3333"]),
+            ("tiny-fez", vec!["ootr/tiny-fez-2222"]),
+            ("triforce tiny-fez", vec![]),
+        ] {
+            let by_text = RaceQuery {
+                text: Some(text.into()),
+                ..query()
+            };
+            let found = harness.service.find_races(&by_text).await.unwrap();
+            assert_eq!(names(&found), expected, "{text}");
+        }
+        let blank = RaceQuery {
+            text: Some("  ".into()),
+            ..query()
+        };
+        let found = harness.service.find_races(&blank).await.unwrap();
+        assert_eq!(found.races.len(), 3);
     }
 
     #[tokio::test(start_paused = true)]
@@ -306,6 +382,34 @@ mod tests {
         harness.advance(CATEGORY_TTL);
         harness.stop_serving("/categories/data");
         assert_eq!(harness.service.categories().await.unwrap().len(), 2);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn categories_are_sorted_by_races_and_know_their_star() {
+        let harness = Harness::new();
+        harness.serve(
+            "/categories/data",
+            include_str!("../../fixtures/categories.json"),
+        );
+        harness.serve("/", include_str!("../../fixtures/home.html"));
+        harness.service.star_category("ootr", true).unwrap();
+        let categories = harness.service.categories().await.unwrap();
+        let summary: Vec<_> = categories.iter().map(|c| (&*c.slug, c.starred)).collect();
+        assert_eq!(summary, [("sm64", false), ("ootr", true)]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_failing_home_page_is_left_alone_for_a_day() {
+        let harness = Harness::new();
+        harness.serve(
+            "/categories/data",
+            include_str!("../../fixtures/categories.json"),
+        );
+        for _ in 0..3 {
+            let categories = harness.service.categories().await.unwrap();
+            assert_eq!(categories[0].slug, "ootr", "keeps the original order");
+        }
+        assert_eq!(harness.requests(), ["/categories/data", "/"]);
     }
 
     #[tokio::test(start_paused = true)]

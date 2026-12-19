@@ -15,6 +15,7 @@
   let category = $state.raw<Category>();
   let goals = $state.raw<string[]>([]);
   let goal = $state("");
+  let text = $state("");
   let minEntrants = $state<number | null>(null);
   let racer = $state.raw<Racer>();
 
@@ -49,6 +50,7 @@
       minEntrants: minEntrants || null,
       racerId: racer?.id ?? null,
       goal: goal || null,
+      text: text.trim() || null,
       page: 1,
     });
   }
@@ -102,6 +104,17 @@
         {/each}
       </select>
     </label>
+    <label>
+      Text
+      <input
+        type="search"
+        placeholder="In title or description"
+        bind:value={text}
+        onkeydown={(event) => {
+          if (event.key === "Enter" && !busy) search();
+        }}
+      />
+    </label>
     <RacerPicker bind:racer />
     <button class="primary" onclick={search} disabled={busy}>Find races</button>
   </section>
@@ -138,7 +151,7 @@
   {#if error}
     <ErrorNotice {error} retry={() => query && load(query)} />
   {:else if busy}
-    <p class="muted" role="status">Searching. This is slow on purpose to go easy on racetime.gg…</p>
+    <p class="muted" role="status">Searching. This might take some time…</p>
   {:else if nextPage}
     <button onclick={loadMore}>Load more</button>
   {/if}
@@ -174,6 +187,8 @@
 
   ul {
     display: grid;
+    /* Without the 0, long text would widen the whole list. */
+    grid-template-columns: minmax(0, 1fr);
     gap: 0.5rem;
     margin: 0;
     padding: 0;
@@ -198,13 +213,20 @@
     font-size: 1rem;
   }
 
+  li button {
+    flex-shrink: 0;
+  }
+
   .info {
+    display: -webkit-box;
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
   }
 
   .done {
+    flex-shrink: 0;
     margin-left: auto;
     color: var(--accent);
     font-weight: 600;

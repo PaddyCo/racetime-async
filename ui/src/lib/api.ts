@@ -11,6 +11,10 @@ import type { RoomView } from "./bindings/RoomView";
 export const appInfo = () => invoke<AppInfo>("app_info");
 export const resumeRequests = () => invoke<void>("resume_requests");
 export const listCategories = () => invoke<Category[]>("list_categories");
+export const starCategory = (slug: string, starred: boolean) =>
+  invoke<void>("star_category", { slug, starred });
+/** Rejects when the link does not point to a race. */
+export const raceFromLink = (link: string) => invoke<string>("race_from_link", { link });
 export const listGoals = (category: string) => invoke<string[]>("list_goals", { category });
 export const searchRacers = (term: string) => invoke<Racer[]>("search_racers", { term });
 export const findRaces = (query: RaceQuery) => invoke<RaceResults>("find_races", { query });

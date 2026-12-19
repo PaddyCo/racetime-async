@@ -1,5 +1,5 @@
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { fireEvent, render, screen } from "@testing-library/svelte";
+import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import { afterEach, expect, test } from "vitest";
 import App from "./App.svelte";
 import type { RacePreview } from "./lib/bindings/RacePreview";
@@ -24,8 +24,8 @@ function backend(handlers: Handlers) {
   const all: Handlers = {
     app_info: () => ({ version: "1.2.3", userAgent: "test" }),
     list_categories: () => [
-      { slug: "ootr", name: "Ocarina of Time Randomizer", shortName: "OoTR" },
-      { slug: "sm64", name: "Super Mario 64", shortName: "SM64" },
+      { slug: "ootr", name: "Ocarina of Time Randomizer", shortName: "OoTR", starred: false },
+      { slug: "sm64", name: "Super Mario 64", shortName: "SM64", starred: false },
     ],
     list_goals: () => ["Standard Ruleset"],
     active_race: () => null,
@@ -52,12 +52,14 @@ test("finds races with the chosen filters and loads more without duplicates", as
         : { races: [race("ootr/second"), race("ootr/three")], nextPage: null },
   });
   render(App);
+  await click("Search for a race");
 
   await fireEvent.input(await screen.findByLabelText("Category"), { target: { value: "oot" } });
   expect(screen.queryByText("Super Mario 64")).not.toBeInTheDocument();
-  await click(/Ocarina/);
+  await click(/^Ocarina/);
 
   await fireEvent.input(screen.getByLabelText("Minimum entrants"), { target: { value: "5" } });
+  await fireEvent.input(screen.getByLabelText("Text"), { target: { value: " keys " } });
   await fireEvent.input(screen.getByLabelText("Racer"), { target: { value: "ada" } });
   await click("Look up");
   await click("Ada#0001");
@@ -69,7 +71,7 @@ test("finds races with the chosen filters and loads more without duplicates", as
   expect(await screen.findByText(/three/)).toBeInTheDocument();
   expect(screen.getAllByRole("listitem")).toHaveLength(3);
 
-  const filters = { category: "ootr", minEntrants: 5, racerId: "ada1", goal: null };
+  const filters = { category: "ootr", minEntrants: 5, racerId: "ada1", goal: null, text: "keys" };
   expect(calls("find_races")).toEqual([
     { query: { ...filters, page: 1 } },
     { query: { ...filters, page: 6 } },
@@ -81,15 +83,59 @@ test("requests resume only when the user asks after a block", async () => {
   const calls = backend({
     list_categories: () => {
       if (blocked) return Promise.reject({ kind: "blocked", message: "blocked by the site" });
-      return [{ slug: "sm64", name: "Super Mario 64", shortName: "SM64" }];
+      return [{ slug: "sm64", name: "Super Mario 64", shortName: "SM64", starred: false }];
     },
     resume_requests: () => {
       blocked = false;
     },
   });
   render(App);
+  await click("Search for a race");
   expect(await screen.findByRole("alert")).toHaveTextContent("blocked by the site");
   expect(calls("resume_requests")).toHaveLength(0);
   await click("Try again");
-  expect(await screen.findByRole("button", { name: /Super Mario 64/ })).toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: /^Super Mario 64/ })).toBeInTheDocument();
+});
+
+test("starring moves a category to its own section", async () => {
+  const calls = backend({ star_category: () => undefined });
+  render(App);
+  await click("Search for a race");
+  expect(screen.queryByRole("list", { name: "Starred" })).not.toBeInTheDocument();
+
+  await click("Star Super Mario 64");
+  const starred = await screen.findByRole("list", { name: "Starred" });
+  expect(starred).toHaveTextContent("Super Mario 64");
+  expect(starred).not.toHaveTextContent("Ocarina");
+  expect(screen.getAllByText("Super Mario 64")).toHaveLength(1);
+
+  await click("Star Super Mario 64");
+  await waitFor(() =>
+    expect(screen.queryByRole("list", { name: "Starred" })).not.toBeInTheDocument(),
+  );
+  expect(calls("star_category")).toEqual([
+    { slug: "sm64", starred: true },
+    { slug: "sm64", starred: false },
+  ]);
+});
+
+test("opens a pasted race link and loads no categories for it", async () => {
+  const calls = backend({
+    race_from_link: ({ link }: { link: string }) =>
+      link.includes("calm")
+        ? "ootr/calm-boo-1234"
+        : Promise.reject({ kind: "other", message: "Bad" }),
+    open_race: () => new Promise(() => {}),
+  });
+  render(App);
+  const input = await screen.findByLabelText("Race link");
+  await fireEvent.input(input, { target: { value: "nonsense" } });
+  await click("Open race");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Bad");
+
+  await fireEvent.input(input, { target: { value: "https://racetime.gg/ootr/calm-boo-1234" } });
+  await click("Open race");
+  expect(await screen.findByText("Loading race…")).toBeInTheDocument();
+  expect(calls("open_race")).toEqual([{ name: "ootr/calm-boo-1234" }]);
+  expect(calls("list_categories")).toHaveLength(0);
 });

@@ -16,8 +16,12 @@ pub enum Error {
 
 pub type Result<T> = std::result::Result<T, Error>;
 
-static MIGRATIONS: LazyLock<Migrations<'static>> =
-    LazyLock::new(|| Migrations::new(vec![M::up(include_str!("../migrations/01-initial.sql"))]));
+static MIGRATIONS: LazyLock<Migrations<'static>> = LazyLock::new(|| {
+    Migrations::new(vec![
+        M::up(include_str!("../migrations/01-initial.sql")),
+        M::up(include_str!("../migrations/02-starred-categories.sql")),
+    ])
+});
 
 /// Cached responses older than this are deleted.
 const CACHE_LIFETIME_MS: i64 = 30 * 24 * 60 * 60 * 1000;
@@ -77,6 +81,26 @@ impl Store {
         self.db.execute(
             "INSERT OR REPLACE INTO response_cache (key, body, fetched_at) VALUES (?1, ?2, ?3)",
             params![key, body, now],
+        )?;
+        Ok(())
+    }
+
+    pub fn starred_categories(&self) -> Result<HashSet<String>> {
+        self.db
+            .prepare_cached("SELECT slug FROM starred_categories")?
+            .query_map([], |row| row.get(0))?
+            .map(|slug| Ok(slug?))
+            .collect()
+    }
+
+    pub fn star_category(&self, slug: &str, starred: bool) -> Result<()> {
+        self.db.execute(
+            if starred {
+                "INSERT OR IGNORE INTO starred_categories (slug) VALUES (?1)"
+            } else {
+                "DELETE FROM starred_categories WHERE slug = ?1"
+            },
+            [slug],
         )?;
         Ok(())
     }
@@ -206,6 +230,20 @@ mod tests {
         assert_eq!(store.race("ootr/a").unwrap(), Some(race));
         assert_eq!(store.race("ootr/c").unwrap(), None);
         store
+    }
+
+    #[test]
+    fn stars_can_be_set_and_removed() {
+        let store = Store::open_in_memory().unwrap();
+        store.star_category("ootr", true).unwrap();
+        store.star_category("ootr", true).unwrap();
+        store.star_category("sm64", false).unwrap();
+        assert_eq!(
+            store.starred_categories().unwrap(),
+            HashSet::from(["ootr".to_owned()])
+        );
+        store.star_category("ootr", false).unwrap();
+        assert!(store.starred_categories().unwrap().is_empty());
     }
 
     #[test]

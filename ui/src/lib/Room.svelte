@@ -104,7 +104,7 @@
 </script>
 
 {#if !live}
-  <div><button onclick={onleave}>Back to races</button></div>
+  <div><button onclick={onleave}>Back</button></div>
 {/if}
 
 {#if loadError}

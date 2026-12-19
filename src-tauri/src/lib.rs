@@ -20,6 +20,8 @@ fn configure<R: Runtime>(builder: Builder<R>) -> Builder<R> {
         commands::app_info,
         commands::resume_requests,
         commands::list_categories,
+        commands::star_category,
+        commands::race_from_link,
         commands::list_goals,
         commands::search_racers,
         commands::find_races,

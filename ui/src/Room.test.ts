@@ -103,7 +103,7 @@ test("starts and cancels the countdown", async () => {
   mount();
   await click("Start countdown");
   expect(await screen.findByRole("timer")).toHaveTextContent("-0:00:25");
-  expect(screen.queryByRole("button", { name: "Back to races" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Back" })).not.toBeInTheDocument();
   await click("Cancel");
   expect(await screen.findByRole("button", { name: "Start countdown" })).toBeInTheDocument();
 });

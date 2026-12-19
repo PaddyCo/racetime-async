@@ -7,16 +7,18 @@ mod endpoint;
 mod error;
 mod log;
 mod model;
+mod popularity;
 mod transport;
 
 pub use client::{Client, MAX_ATTEMPTS, MIN_INTERVAL};
-pub use endpoint::Endpoint;
+pub use endpoint::{Endpoint, race_name_from_link};
 pub use error::{Error, Result};
 pub use log::{LogEvent, LogEventKind, parse_log};
 pub use model::{
     Categories, CategoryDetail, CategorySummary, Entrant, EntrantStatus, Goal, RaceDetail,
     RacePage, RaceStatus, RaceSummary, User, UserSearch, parse,
 };
+pub use popularity::parse_popularity;
 pub use transport::{HttpTransport, Response, Transport, TransportError};
 
 /// Sent with every request so racetime.gg's admins can see what is calling

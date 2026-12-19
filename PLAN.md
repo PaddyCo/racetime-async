@@ -27,6 +27,7 @@ Checked on 2026-12-19 against the wiki, the racetime-app source, and a few live 
 | Need | Endpoint | Notes |
 |---|---|---|
 | Category list | `/categories/data` | Undocumented, works. About 185 KB, so cache it |
+| Category popularity | `/` (HTML) | The API has no race counts. The home page shows them for the top 100; read once a day, optional |
 | Goals | `/<category>/data` | Active goals |
 | Races in a category | `/<category>/races/data` | `per_page` 10 to 100, newest first, optional `show_entrants` |
 | Races by racer | `/user/<id>/races/data` | Covers all categories, so filter by category locally |
@@ -100,6 +101,7 @@ All requests go through one client, with no way around it:
 |---|---|---|
 | `response_cache` | Raw responses that go stale: categories, race lists, searches | M2 |
 | `races` | Raw race JSON and log, kept forever | M2 |
+| `starred_categories` | Categories shown first in the search | After M3 |
 | `asyncs` | Race, state, start time, outcome, your time | M2 |
 | `racers`, `race_entrants` | Extracted from `races` for head-to-head statistics | M4 |
 | `rating_history` | Async, category, goal, mu, sigma, displayed score, algorithm version | M5 |

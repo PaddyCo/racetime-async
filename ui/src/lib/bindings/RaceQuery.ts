@@ -2,6 +2,10 @@
 
 export type RaceQuery = { category: string, minEntrants: number | null, racerId: string | null, goal: string | null, 
 /**
+ * Words that must all appear in the goal, race name or info.
+ */
+text: string | null, 
+/**
  * Page to start from: 1, or `nextPage` of the previous results.
  */
 page: number, };

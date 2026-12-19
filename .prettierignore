@@ -1,5 +1,6 @@
 /target
 /dist
+/fixtures
 /src-tauri/gen
 /ui/src/lib/bindings
 package-lock.json

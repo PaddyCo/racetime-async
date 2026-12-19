@@ -2,9 +2,15 @@
   import { activeRace, appInfo } from "./lib/api";
   import Finder from "./lib/Finder.svelte";
   import Room from "./lib/Room.svelte";
+  import Start from "./lib/Start.svelte";
 
   let race = $state<string>();
-  let finder: Finder;
+  let view = $state<"start" | "search">("start");
+  // The search is only created, and only then loads anything, once asked for.
+  let searchOpened = $state(false);
+  let finder = $state<Finder>();
+
+  const open = (name: string) => (race = name);
 
   // After a restart, go straight back to the race you were in.
   activeRace().then(
@@ -16,12 +22,28 @@
 
 <main>
   <h1>Racetime Async</h1>
-  <!-- Kept alive so a search is still there when you come back. -->
-  <div class="view" hidden={race !== undefined}>
-    <Finder bind:this={finder} onopen={(name) => (race = name)} />
-  </div>
+  {#if !race && view === "start"}
+    <Start
+      onopen={open}
+      onsearch={() => {
+        searchOpened = true;
+        view = "search";
+      }}
+    />
+  {/if}
+  {#if searchOpened}
+    <!-- Kept alive so a search is still there when you come back. -->
+    <div class="view" hidden={race !== undefined || view !== "search"}>
+      <div><button onclick={() => (view = "start")}>Back</button></div>
+      <Finder bind:this={finder} onopen={open} />
+    </div>
+  {/if}
   {#if race}
-    <Room name={race} onleave={() => (race = undefined)} ondone={(name) => finder.markDone(name)} />
+    <Room
+      name={race}
+      onleave={() => (race = undefined)}
+      ondone={(name) => finder?.markDone(name)}
+    />
   {/if}
 </main>
 <footer class="muted">
