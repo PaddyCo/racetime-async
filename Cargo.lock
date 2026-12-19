@@ -2887,6 +2887,7 @@ dependencies = [
  "racetime-async-core",
  "racetime-async-store",
  "racetime-client",
+ "rusqlite",
  "serde",
  "serde_json",
  "tauri",

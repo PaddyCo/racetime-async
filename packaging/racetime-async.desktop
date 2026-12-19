@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Racetime Async
+Comment=Run finished racetime.gg races on your own time
+Exec=racetime-async
+Icon=racetime-async
+Terminal=false
+Categories=Game;
+StartupWMClass=racetime-async

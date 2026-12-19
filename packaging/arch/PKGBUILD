@@ -1,0 +1,39 @@
+# Build and install with `makepkg -si` in this folder.
+pkgname=racetime-async
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Run finished racetime.gg races on your own time'
+arch=('x86_64')
+url='https://github.com/PaddyCo/racetime-async'
+# The project has no license yet.
+license=('LicenseRef-none')
+depends=('cairo' 'dbus' 'gdk-pixbuf2' 'glib2' 'glibc' 'gtk3' 'libgcc' 'libsoup3' 'webkit2gtk-4.1' 'xdg-utils')
+makedepends=('cargo' 'cmake' 'git' 'nodejs' 'npm')
+# C code in the dependencies does not link with makepkg's LTO flags.
+options=('!lto')
+source=("$pkgname::git+$url.git#tag=v$pkgver")
+sha256sums=('SKIP')
+
+prepare() {
+  cd "$pkgname"
+  npm ci
+  cargo fetch --locked
+}
+
+build() {
+  cd "$pkgname"
+  npx tauri build --no-bundle -- --locked
+}
+
+check() {
+  cd "$pkgname"
+  cargo test --workspace --release --locked
+}
+
+package() {
+  cd "$pkgname"
+  install -Dm755 target/release/racetime-async -t "$pkgdir/usr/bin"
+  install -Dm644 packaging/racetime-async.desktop -t "$pkgdir/usr/share/applications"
+  install -Dm644 src-tauri/icons/icon.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/racetime-async.svg"
+  install -Dm644 src-tauri/icons/128x128.png "$pkgdir/usr/share/icons/hicolor/128x128/apps/racetime-async.png"
+}

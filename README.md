@@ -5,9 +5,16 @@
 
 # racetime-async
 
-Desktop app for running finished [racetime.gg](https://racetime.gg) races on your own time, as if you were in the race. Early development: see [PLAN.md](PLAN.md).
+Desktop app for running finished [racetime.gg](https://racetime.gg) races on your own time, as if you were in the race. See [PLAN.md](PLAN.md) for how it works and [CHANGELOG.md](CHANGELOG.md) for what it can do.
 
-## Setup
+## Install
+
+Linux only for now.
+
+- **Arch Linux:** run `makepkg -si` in [`packaging/arch`](packaging/arch). It builds the version tagged in the repository.
+- **AppImage:** run `npm run build` after the setup below. The file ends up in `target/release/bundle/appimage`. If bundling fails while stripping libraries, as it can on Arch, run `NO_STRIP=true npm run build`. An AppImage only runs on systems at least as new as the one it was built on.
+
+## Development setup
 
 You need Rust 1.92+, Node.js 24+ and Tauri's Linux libraries.
 
@@ -33,7 +40,7 @@ npm run dev
 | `npm run dev` | Run the app with live reload |
 | `npm run check` | Formatting, linting, type checks and all tests |
 | `npm run format` | Format all code |
-| `npm run build` | Build a release package |
+| `npm run build` | Build the AppImage |
 
 Development builds use `RACETIME_ASYNC_URL` instead of racetime.gg when it is set, so you can try things against a local stand-in.
 

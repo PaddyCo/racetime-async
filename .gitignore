@@ -6,3 +6,5 @@ node_modules
 *.sqlite-*
 *.log
 /BRIEF.md
+/packaging/arch/*
+!/packaging/arch/PKGBUILD

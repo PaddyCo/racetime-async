@@ -282,7 +282,8 @@ fn summary(races: &[&Past]) -> Summary {
 
 #[cfg(test)]
 mod tests {
-    use racetime_async_core::UNDO_WINDOW_MS;
+    use racetime_async_core::{Outcome, UNDO_WINDOW_MS};
+    use racetime_async_store::Store;
 
     use crate::testing::Harness;
 
@@ -407,5 +408,44 @@ mod tests {
                 .scores
                 .is_empty()
         );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_database_from_milestone_3_keeps_its_races() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("test.sqlite");
+        let old = rusqlite::Connection::open(&path).unwrap();
+        old.execute_batch(include_str!("../../fixtures/database-m3.sql"))
+            .unwrap();
+        drop(old);
+
+        let harness = Harness::with_store(Store::open(&path).unwrap());
+        let history = harness.service.history().unwrap();
+        let rows: Vec<_> = history
+            .iter()
+            .map(|e| (&*e.name, e.time_ms, e.place, e.entered, &*e.notes))
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                ("ootr/tiny-fez-2222", None, None, false, ""),
+                ("ootr/calm-boo-1234", Some(7_000_000), Some(2), false, ""),
+            ]
+        );
+        assert!(history.iter().all(|entry| entry.score.is_some()));
+
+        let running = "ootr/odd-cid-3333";
+        let active = harness.service.active_race().unwrap();
+        assert_eq!(active.as_deref(), Some(running));
+        harness.service.pause_race(running).unwrap();
+        harness.service.resume_race(running).unwrap();
+        harness
+            .service
+            .end_race(running, Outcome::Forfeited)
+            .unwrap();
+        harness.advance(UNDO_WINDOW_MS);
+        harness.service.race_state(running).unwrap();
+        assert_eq!(harness.service.statistics().unwrap().overall.races, 3);
+        assert!(harness.requests().is_empty());
     }
 }
