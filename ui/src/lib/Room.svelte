@@ -17,7 +17,7 @@
   import type { RaceState } from "./bindings/RaceState";
   import type { RoomView } from "./bindings/RoomView";
   import ErrorNotice from "./ErrorNotice.svelte";
-  import { formatAge, formatTime, ordinal, parseTime } from "./format";
+  import { formatAge, formatChange, formatScore, formatTime, ordinal, parseTime } from "./format";
   import ResultActions from "./ResultActions.svelte";
   import Leaderboard from "./Leaderboard.svelte";
   import LinkedText from "./LinkedText.svelte";
@@ -189,6 +189,12 @@
         <p class="result">You finished {ordinal(you.place)} of {race.standings.length}!</p>
       {:else}
         <p class="result">You forfeited.</p>
+      {/if}
+      {#if race?.score}
+        <p>
+          Estimated score: <strong>{formatScore(race.score.after)}</strong>
+          <span class="muted">({formatChange(race.score)})</span>
+        </p>
       {/if}
       {#if actionError}<p role="alert">{actionError}</p>{/if}
     </section>

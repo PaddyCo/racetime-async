@@ -161,6 +161,7 @@ test("shows history and opens a race from it", async () => {
     timeMs: 3_600_000,
     place: 2,
     fieldSize: 6,
+    score: { before: 900, after: 880 },
     entered: false,
     notes: "fun seed",
   };
@@ -184,9 +185,14 @@ test("shows statistics and finds a rival", async () => {
     pronouns: null,
     avatar: null,
   });
+  const scores = [1200, 1350, 1300].map((score, index) => ({
+    race: `ootr/race-${index}`,
+    doneAt: index * 86_400_000,
+    score,
+  }));
   const stats: Statistics = {
     overall: summary,
-    categories: [{ name: "OoTR", summary, goals: [{ name: "Standard Ruleset", summary }] }],
+    categories: [{ name: "OoTR", summary, goals: [{ name: "Standard Ruleset", summary, scores }] }],
     rivals: [
       { profile: profile("Ada"), wins: 1, losses: 3, ties: 0 },
       { profile: profile("Brook"), wins: 2, losses: 0, ties: 0 },
@@ -199,8 +205,21 @@ test("shows statistics and finds a rival", async () => {
     within(await screen.findByRole("row", { name }))
       .getAllByRole("cell")
       .map((cell) => cell.textContent);
-  expect(await cells(/Standard Ruleset/)).toEqual(["2", "2.5", "40%", "1:00:00", "0:58:20"]);
+  expect(await cells(/Standard Ruleset/)).toEqual([
+    "2",
+    "2.5",
+    "40%",
+    "1:00:00",
+    "0:58:20",
+    "1,300",
+  ]);
   expect(await cells(/Ada/)).toEqual(["1", "3", "0", "25%"]);
+  const chart = screen.getByRole("img", { name: /now 1,300/ });
+  await fireEvent.focus(chart);
+  await fireEvent.keyDown(chart, { key: "ArrowLeft" });
+  expect(screen.getByRole("status")).toHaveTextContent("1,350");
+  expect(screen.getByRole("status")).toHaveTextContent("race-1");
+
   await fireEvent.input(screen.getByLabelText("Find a racer"), { target: { value: "broo" } });
   expect(screen.queryByRole("row", { name: /Ada/ })).not.toBeInTheDocument();
   expect(screen.getByRole("row", { name: /Brook/ })).toBeInTheDocument();

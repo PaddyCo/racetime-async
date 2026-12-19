@@ -4,13 +4,23 @@
   import type { Statistics } from "./bindings/Statistics";
   import type { Summary } from "./bindings/Summary";
   import ErrorNotice from "./ErrorNotice.svelte";
-  import { formatPercent, formatTime } from "./format";
+  import { formatPercent, formatScore, formatTime } from "./format";
+  import ScoreChart from "./ScoreChart.svelte";
 
   const SHOWN = 25;
 
   let stats = $state.raw<Statistics>();
   let error = $state.raw<CommandError>();
   let filter = $state("");
+
+  const rated = $derived(
+    (stats?.categories ?? []).flatMap((category) =>
+      category.goals
+        .filter((goal) => goal.scores.length > 0)
+        .map((goal) => ({ label: `${category.name}: ${goal.name}`, scores: goal.scores })),
+    ),
+  );
+  let chosen = $state(0);
 
   const rivals = $derived.by(() => {
     const term = filter.trim().toLowerCase();
@@ -78,6 +88,7 @@
             <th>Field beaten</th>
             <th>Avg. time</th>
             <th>PB</th>
+            <th>Score</th>
           </tr>
         </thead>
         {#each stats.categories as category (category.name)}
@@ -85,11 +96,13 @@
             <tr class="category">
               <th scope="rowgroup">{category.name}</th>
               {@render cells(category.summary)}
+              <td></td>
             </tr>
             {#each category.goals as goal (goal.name)}
               <tr>
                 <th scope="row">{goal.name}</th>
                 {@render cells(goal.summary)}
+                <td>{goal.scores.length ? formatScore(goal.scores.at(-1)!.score) : "–"}</td>
               </tr>
             {/each}
           </tbody>
@@ -101,6 +114,25 @@
       behind all finishers, but not towards times.
     </p>
   </section>
+
+  {#if rated.length > 0}
+    <section>
+      <h3>Estimated score</h3>
+      <label>
+        Goal
+        <select bind:value={chosen}>
+          {#each rated as { label }, index (label)}
+            <option value={index}>{label}</option>
+          {/each}
+        </select>
+      </label>
+      <ScoreChart points={rated[chosen]?.scores ?? []} />
+      <p class="muted">
+        Calculated like racetime.gg does, starting as a new racer. It is an estimate, because the
+        site does not publish everything that goes into it. Every race’s score is in your history.
+      </p>
+    </section>
+  {/if}
 
   <section>
     <h3>Against other racers</h3>

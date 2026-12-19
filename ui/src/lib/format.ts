@@ -22,6 +22,13 @@ export const formatPercent = (share: number | null) =>
 
 export const formatScore = (score: number | null) => score?.toLocaleString("en") ?? "n/a";
 
+/** `+56`, `−12` or `±0`. */
+export function formatChange({ before, after }: { before: number; after: number }): string {
+  const change = after - before;
+  const sign = change > 0 ? "+" : change < 0 ? "−" : "±";
+  return sign + Math.abs(change).toLocaleString("en");
+}
+
 const DAY = 24 * 60 * 60 * 1000;
 
 /** How long ago a race was held; old seeds may no longer be available. */

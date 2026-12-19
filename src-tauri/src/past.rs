@@ -1,7 +1,9 @@
 //! Your finished races: history and statistics. Everything is calculated from
 //! the stored races when asked for, so it can never go out of date.
 
-use racetime_async_core::{Outcome, PastRace, YourResult, rivals};
+use std::collections::HashMap;
+
+use racetime_async_core::{Outcome, PastRace, Rating, YourResult, rivals};
 use serde::Serialize;
 use ts_rs::TS;
 
@@ -25,8 +27,18 @@ pub struct HistoryEntry {
     pub time_ms: Option<i64>,
     pub place: Option<u32>,
     pub field_size: u32,
+    /// Missing if the race was not rated.
+    pub score: Option<ScoreChange>,
     pub entered: bool,
     pub notes: String,
+}
+
+/// What a race did to your estimated score.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct ScoreChange {
+    pub before: i64,
+    pub after: i64,
 }
 
 #[derive(Debug, Clone, Serialize, TS)]
@@ -53,6 +65,18 @@ pub struct CategoryStatistics {
 pub struct GoalStatistics {
     pub name: String,
     pub summary: Summary,
+    /// Your score after each rated race, oldest first.
+    pub scores: Vec<ScorePoint>,
+}
+
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ScorePoint {
+    /// `<category>/<race>`
+    pub race: String,
+    pub done_at: i64,
+    pub score: i64,
 }
 
 #[derive(Debug, Clone, Serialize, TS)]
@@ -82,6 +106,7 @@ pub struct Rival {
 struct Past {
     race: LoadedRace,
     record: racetime_async_store::ResultRecord,
+    score: Option<ScoreChange>,
 }
 
 impl Past {
@@ -99,6 +124,14 @@ impl Past {
     fn done_at(&self) -> i64 {
         self.record.started_at + self.result().ms
     }
+
+    fn point(&self) -> Option<ScorePoint> {
+        Some(ScorePoint {
+            race: self.race.name.clone(),
+            done_at: self.done_at(),
+            score: self.score?.after,
+        })
+    }
 }
 
 impl Service {
@@ -112,6 +145,7 @@ impl Service {
                 time_ms: finished.then(|| past.result().ms),
                 place: finished.then_some(placement.rank),
                 field_size: placement.field_size,
+                score: past.score,
                 name: past.race.name,
                 category: past.race.category,
                 goal: past.race.goal,
@@ -136,6 +170,7 @@ impl Service {
                     .map(|(goal, races)| GoalStatistics {
                         name: goal.to_owned(),
                         summary: summary(&races),
+                        scores: races.iter().filter_map(|past| past.point()).collect(),
                     })
                     .collect(),
             });
@@ -152,6 +187,14 @@ impl Service {
                 })
                 .collect(),
         })
+    }
+
+    pub(crate) fn score_change(&self, name: &str) -> Result<Option<ScoreChange>> {
+        let past = self.past_races()?;
+        Ok(past
+            .iter()
+            .find(|past| past.race.name == name)
+            .and_then(|past| past.score))
     }
 
     pub fn save_notes(&self, name: &str, notes: &str) -> Result<()> {
@@ -173,11 +216,34 @@ impl Service {
             .into_iter()
             .map(|record| {
                 let race = LoadedRace::parse(&record.race)?;
-                Ok(Past { race, record })
+                Ok(Past {
+                    race,
+                    record,
+                    score: None,
+                })
             })
             .collect::<Result<Vec<_>>>()?;
         past.sort_by_key(Past::done_at);
+        rate(&mut past);
         Ok(past)
+    }
+}
+
+/// Work out your score after each race, oldest first. Every goal has its own.
+fn rate(past: &mut [Past]) {
+    let mut ratings: HashMap<(String, String), Rating> = HashMap::new();
+    for past in past {
+        if past.race.custom_goal {
+            continue;
+        }
+        let key = (past.race.category_slug().to_owned(), past.race.goal.clone());
+        let rating = ratings.entry(key).or_default();
+        let before = rating.score();
+        *rating = rating.after(&past.view());
+        past.score = Some(ScoreChange {
+            before,
+            after: rating.score(),
+        });
     }
 }
 
@@ -291,5 +357,51 @@ mod tests {
         let ada = stats.rivals.iter().find(|r| r.profile.name == "Ada");
         let ada = ada.unwrap();
         assert_eq!((ada.wins, ada.losses, ada.ties), (3, 1, 0));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn scores_follow_each_goal_separately() {
+        let harness = Harness::new();
+        race(&harness, "ootr/a-1", "Standard", 1).await;
+        race(&harness, "ootr/b-2", "Blitz", 1).await;
+        race(&harness, "ootr/c-3", "Standard", ADA * 10).await;
+
+        let history = harness.service.history().unwrap();
+        let scores: Vec<_> = history.iter().rev().map(|e| e.score.unwrap()).collect();
+        assert_eq!((scores[0].before, scores[1].before), (833, 833));
+        assert!(scores[0].after > 833);
+        assert_eq!(scores[2].before, scores[0].after);
+
+        let state = harness.service.race_state("ootr/c-3").unwrap().unwrap();
+        assert_eq!(state.score, Some(scores[2]));
+        let stats = harness.service.statistics().unwrap();
+        let points = &stats.categories[0].goals[0].scores;
+        assert_eq!(
+            points.iter().map(|p| p.score).collect::<Vec<_>>(),
+            [scores[0].after, scores[2].after]
+        );
+
+        // Without the first race, the last one starts from scratch.
+        harness.service.delete_result("ootr/a-1").unwrap();
+        let last = harness.service.history().unwrap()[0].score.unwrap();
+        assert_eq!(last.before, 833);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn custom_goals_are_not_rated() {
+        let harness = Harness::new();
+        let detail = DETAIL.replace(r#""custom": false"#, r#""custom": true"#);
+        harness.serve("/ootr/calm-boo-1234/data", &detail);
+        let name = "ootr/calm-boo-1234";
+        harness.service.open_race(name).await.unwrap();
+        harness.service.enter_time(name, 1).unwrap();
+        harness.advance(UNDO_WINDOW_MS);
+        let state = harness.service.race_state(name).unwrap().unwrap();
+        assert_eq!(state.score, None);
+        assert!(
+            harness.service.statistics().unwrap().categories[0].goals[0]
+                .scores
+                .is_empty()
+        );
     }
 }

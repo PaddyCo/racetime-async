@@ -114,13 +114,13 @@ Times are integer milliseconds.
 
 racetime uses TrueSkill with default parameters and displays `max(0, round((mu - 2 * sigma) * 100))`, rated per goal. DNF and DQ entrants all tie for last.
 
-We run the same calculation with you added to the field. The gap: the API exposes opponents' displayed scores but not their sigma. We assume a typical sigma and recover `mu = score / 100 + 2 * sigma`. Recorded races publish real `score_change` values, which lets us calibrate that assumption and measure the error. The UI labels the score as an estimate. Opponents' ratings are never changed, and races with a custom goal are unrated.
+We run the same calculation with you added to the field. The gap: the API exposes opponents' displayed scores but not their sigma. We assume a typical sigma of 0.8 and recover `mu = score / 100 + 2 * sigma`; [docs/score.md](docs/score.md) has the measured error. Recorded races publish real `score_change` values, which lets us calibrate that assumption and measure the error. The UI labels the score as an estimate. Opponents' ratings are never changed, and races with a custom goal are unrated.
 
 racetime-app is GPL-3.0, so we implement the published algorithm ourselves and do not copy its code.
 
 ## 4. Milestones
 
-Status: M0 to M4 are done.
+Status: M0 to M5 are done.
 
 ### M0: Foundation
 

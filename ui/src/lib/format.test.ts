@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { formatAge, formatTime, ordinal, parseTime, splitLinks } from "./format";
+import { formatAge, formatChange, formatTime, ordinal, parseTime, splitLinks } from "./format";
 
 test("formats times like a stopwatch", () => {
   expect(formatTime(0)).toBe("0:00:00");
@@ -23,6 +23,12 @@ test("formats ages", () => {
   expect(formatAge(0, 10 * day)).toBe("10 days ago");
   expect(formatAge(0, 100 * day)).toBe("3 months ago");
   expect(formatAge(0, 800 * day)).toBe("2 years ago");
+});
+
+test("formats score changes", () => {
+  expect(formatChange({ before: 833, after: 2235 })).toBe("+1,402");
+  expect(formatChange({ before: 900, after: 880 })).toBe("−20");
+  expect(formatChange({ before: 900, after: 900 })).toBe("±0");
 });
 
 test("formats places", () => {

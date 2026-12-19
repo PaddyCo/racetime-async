@@ -14,6 +14,7 @@ use ts_rs::TS;
 
 use crate::{
     error::{CommandError, Result},
+    past::ScoreChange,
     service::Service,
 };
 
@@ -24,6 +25,7 @@ pub struct LoadedRace {
     pub(crate) name: String,
     pub(crate) category: String,
     pub(crate) goal: String,
+    pub(crate) custom_goal: bool,
     info: String,
     started_at: i64,
     countdown_ms: i64,
@@ -103,8 +105,9 @@ pub struct RaceState {
     pub your_time_ms: Option<i64>,
     /// You typed in your time.
     pub entered: bool,
-    /// Only once the race is complete.
+    /// Only once the race is complete, like the score.
     pub notes: String,
+    pub score: Option<ScoreChange>,
     pub standings: Vec<Standing>,
     /// Oldest first.
     pub events: Vec<FeedEvent>,
@@ -233,6 +236,7 @@ impl Service {
         let mut state = state(&*self.loaded(name)?, &session, now);
         if state.phase == RacePhase::Complete {
             state.notes = self.store().notes(name)?;
+            state.score = self.score_change(name)?;
         }
         Ok(Some(state))
     }
@@ -368,6 +372,7 @@ fn state(race: &LoadedRace, session: &Session, now: i64) -> RaceState {
         undo_left_ms: session.undo_left(now),
         entered: session.is_entered(),
         notes: String::new(),
+        score: None,
         your_time_ms: your_result.map(|r| r.ms),
         standings: standings.into_iter().map(Standing::from).collect(),
         events: events.into_iter().map(FeedEvent::from).collect(),
@@ -394,6 +399,7 @@ impl LoadedRace {
             name: race.name,
             category: race.category.name,
             goal: race.goal.name,
+            custom_goal: race.goal.custom,
             info: race.info.unwrap_or_default(),
             started_at,
             countdown_ms: race

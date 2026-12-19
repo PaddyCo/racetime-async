@@ -3,7 +3,7 @@
   import type { CommandError } from "./bindings/CommandError";
   import type { HistoryEntry } from "./bindings/HistoryEntry";
   import ErrorNotice from "./ErrorNotice.svelte";
-  import { formatAge, formatTime, ordinal } from "./format";
+  import { formatAge, formatChange, formatScore, formatTime, ordinal } from "./format";
 
   let { onopen }: { onopen: (race: string) => void } = $props();
 
@@ -52,7 +52,14 @@
           </p>
           {#if entry.notes}<p class="notes">{entry.notes}</p>{/if}
         </div>
-        <span class="time">{entry.timeMs === null ? "" : formatTime(entry.timeMs)}</span>
+        <div class="numbers">
+          <strong>{entry.timeMs === null ? "—" : formatTime(entry.timeMs)}</strong>
+          {#if entry.score}
+            <span class="muted" title="Estimated score after this race">
+              {formatScore(entry.score.after)} ({formatChange(entry.score)})
+            </span>
+          {/if}
+        </div>
         <button onclick={() => onopen(entry.name)} aria-label="Open {entry.name}">Open</button>
       </li>
     {/each}
@@ -109,8 +116,10 @@
     line-clamp: 2;
   }
 
-  .time {
-    font-weight: 600;
+  .numbers {
+    display: grid;
+    flex-shrink: 0;
+    text-align: right;
     font-variant-numeric: tabular-nums;
   }
 

@@ -48,6 +48,7 @@ const running: RaceState = {
   yourTimeMs: null,
   entered: false,
   notes: "",
+  score: null,
   standings: [standing(1, "You"), standing(0, "Ada")],
   events: [],
 };
@@ -60,6 +61,7 @@ const pending: RaceState = {
 const complete: RaceState = {
   ...running,
   phase: "complete",
+  score: { before: 833, after: 1400 },
   yourTimeMs: 60_000,
   standings: [
     standing(0, "Ada", { status: "finished", timeMs: 50_000, place: 1, comment: "easy" }),
@@ -149,6 +151,8 @@ test("finish can be undone, and results follow once it cannot", async () => {
   expect(screen.queryByText("easy")).not.toBeInTheDocument();
   await click("Comment by Ada");
   expect(screen.getByText("easy")).toBeInTheDocument();
+  expect(screen.getByText("1,400")).toBeInTheDocument();
+  expect(screen.getByText("(+567)")).toBeInTheDocument();
   expect(screen.getByText("finished 1st")).toBeInTheDocument();
   expect(ondone).toHaveBeenCalledExactlyOnceWith(room.name, true);
 });
