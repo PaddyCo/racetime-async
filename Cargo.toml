@@ -12,9 +12,10 @@ publish = false
 [workspace.dependencies]
 async-trait = "0.1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
-racetime-async-core = { path = "crates/core" }
 racetime-async-store = { path = "crates/store" }
 racetime-client = { path = "crates/racetime-client" }
+rusqlite = { version = "0.43", features = ["bundled"] }
+rusqlite_migration = "2.9"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tauri = "2"

@@ -14,14 +14,18 @@ name = "racetime_async_lib"
 tauri-build.workspace = true
 
 [dependencies]
+chrono.workspace = true
+racetime-async-store.workspace = true
 racetime-client.workspace = true
 serde.workspace = true
 tauri.workspace = true
 ts-rs.workspace = true
 
 [dev-dependencies]
+async-trait.workspace = true
 serde_json.workspace = true
 tauri = { workspace = true, features = ["test"] }
+tokio = { workspace = true, features = ["macros", "rt", "test-util"] }
 
 [lints]
 workspace = true

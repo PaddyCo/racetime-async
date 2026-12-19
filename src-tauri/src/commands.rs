@@ -1,5 +1,12 @@
 use serde::Serialize;
+use tauri::State;
 use ts_rs::TS;
+
+use crate::{
+    error::Result,
+    finder::{Category, RaceQuery, RaceResults, Racer},
+    service::Service,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -16,6 +23,32 @@ pub fn app_info() -> AppInfo {
         version: env!("CARGO_PKG_VERSION").to_owned(),
         user_agent: racetime_client::USER_AGENT.to_owned(),
     }
+}
+
+/// Send requests again after racetime.gg blocked us. Only on the user's wish.
+#[tauri::command]
+pub fn resume_requests(service: State<'_, Service>) {
+    service.client.resume();
+}
+
+#[tauri::command]
+pub async fn list_categories(service: State<'_, Service>) -> Result<Vec<Category>> {
+    service.categories().await
+}
+
+#[tauri::command]
+pub async fn list_goals(service: State<'_, Service>, category: String) -> Result<Vec<String>> {
+    service.goals(category).await
+}
+
+#[tauri::command]
+pub async fn search_racers(service: State<'_, Service>, term: String) -> Result<Vec<Racer>> {
+    service.search_racers(&term).await
+}
+
+#[tauri::command]
+pub async fn find_races(service: State<'_, Service>, query: RaceQuery) -> Result<RaceResults> {
+    service.find_races(&query).await
 }
 
 #[cfg(test)]

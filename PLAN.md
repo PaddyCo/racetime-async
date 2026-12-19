@@ -95,15 +95,15 @@ All requests go through one client, with no way around it:
 
 ### Data model
 
-| Table | Content |
-|---|---|
-| `categories` | Slug, name, image, fetch time |
-| `races` | Slug, category, goal, info, start time, start delay, raw JSON, raw log |
-| `racers` | racetime user ID, current name |
-| `race_entrants` | Race, racer, status, finish time, forfeit offset, place, score before the race |
-| `asyncs` | Race, state, start time, finish time, outcome, place, field size, notes |
-| `rating_history` | Async, category, goal, mu, sigma, displayed score, algorithm version |
-| `settings` | Key and value |
+| Table | Content | Added in |
+|---|---|---|
+| `response_cache` | Raw responses that go stale: categories, race lists, searches | M2 |
+| `races` | Raw race JSON and log, kept forever | M2 |
+| `asyncs` | Race, state, start time, outcome, your time | M2 |
+| `racers`, `race_entrants` | Extracted from `races` for head-to-head statistics | M4 |
+| `rating_history` | Async, category, goal, mu, sigma, displayed score, algorithm version | M5 |
+
+Places are not stored: they follow from `races` and `asyncs`.
 
 Times are integer milliseconds. Ratings can be rebuilt from `asyncs` and `race_entrants`, so the algorithm can be improved later without losing history.
 

@@ -1,23 +1,32 @@
 <script lang="ts">
   import { appInfo } from "./lib/api";
-
-  const info = appInfo();
+  import Finder from "./lib/Finder.svelte";
 </script>
 
 <main>
   <h1>Racetime Async</h1>
-  {#await info}
-    <p>Loading…</p>
-  {:then { version, userAgent }}
-    <p>Version {version}</p>
-    <p>Identifies to racetime.gg as <code>{userAgent}</code></p>
-  {:catch error}
-    <p role="alert">Could not reach the backend: {error}</p>
-  {/await}
+  <Finder />
 </main>
+<footer class="muted">
+  {#await appInfo() then { version }}Version {version}{/await}
+</footer>
 
 <style>
   main {
-    padding: 2rem;
+    display: grid;
+    gap: 1.25rem;
+    max-width: 62rem;
+    margin: 0 auto;
+    padding: 1.5rem;
+  }
+
+  h1 {
+    font-size: 1.25rem;
+  }
+
+  footer {
+    padding: 0 1.5rem 1.5rem;
+    text-align: center;
+    font-size: 0.85rem;
   }
 </style>
